@@ -2,10 +2,11 @@ import { defineChain } from "viem";
 
 /**
  * Read RPC: NEXT_PUBLIC_RPC_URL, else a public Monad testnet endpoint that answers browsers (CORS).
- * The requests of one machine add up against a public endpoint's rate limit, so the default is the
- * one the read-only watcher uses in scripts/demo-testnet.sh and not the keeper's or the
- * replayer's: on the machine that runs a replay, a browser must not spend the allowance of a
- * service that sends transactions.
+ * The requests of one machine add up against a public endpoint's rate limit, and the two
+ * endpoints run for Monad (testnet-rpc.monad.xyz, rpc-testnet.monadinfra.com) share one limit. The
+ * default is therefore Ankr's, whose limit is separate: on the machine that runs a replay, a
+ * browser must not spend the allowance the keeper sends its rebalances with
+ * (scripts/demo-testnet.sh).
  */
 export const RPC_URL: string = process.env.NEXT_PUBLIC_RPC_URL || "https://rpc.ankr.com/monad_testnet";
 

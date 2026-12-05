@@ -36,13 +36,16 @@ FLOOR_BPS="${FLOOR_BPS:-9000}"
 TAIL_SECONDS="${TAIL_SECONDS:-6}"
 LABEL="${LABEL:-testnet-keeper-$KEEPER}"
 
-# Each public endpoint allows 20 requests per second (Ankr's 300 per 10 seconds) and the requests
-# of one machine add up, so every service gets its own. The web app reads through the watcher's
-# (web/src/lib/chain.ts): a browser open on this machine must not share an endpoint with a service
-# that sends transactions.
+# Two rate limits, not three. testnet-rpc.monad.xyz and rpc-testnet.monadinfra.com count one
+# caller's requests together (20 per second; measured: a burst on either makes the other answer
+# 429: scripts/probe-rpc-limits.mjs), and once over the limit they refuse until the caller slows
+# down. Ankr's limit is separate (300 per 10 seconds) and takes a burst of 40 almost whole. So the
+# keeper, whose delay decides whether a floor holds, has the first limit to itself, and the
+# replayer, the watcher and the web app (web/src/lib/chain.ts) share Ankr's. With both senders on
+# the first limit, a run cost each of them one refused transaction.
 KEEPER_RPC_URL="${KEEPER_RPC_URL:-https://testnet-rpc.monad.xyz}"
 KEEPER_WS_URL="${KEEPER_WS_URL:-wss://testnet-rpc.monad.xyz}"
-REPLAYER_RPC_URL="${REPLAYER_RPC_URL:-https://rpc-testnet.monadinfra.com}"
+REPLAYER_RPC_URL="${REPLAYER_RPC_URL:-https://rpc.ankr.com/monad_testnet}"
 WATCH_RPC_URL="${WATCH_RPC_URL:-https://rpc.ankr.com/monad_testnet}"
 
 export CHAIN_ID=10143

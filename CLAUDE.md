@@ -16,7 +16,7 @@ contract.
 | `services/replayer/` | Moves the pool price along a recorded scenario (testnet has no MON market of its own) |
 | `services/ops/` | `doctor` (environment check, Turkish output), `open`, `close`, `watch` (measures positions against their floors) |
 | `analysis/` | Real MON/USDT data, the backtest, and the scenario files the replayer plays |
-| `scripts/` | `demo-local.sh`, `demo-testnet.sh`, `verify-testnet.sh`, `local-env.sh` |
+| `scripts/` | `demo-local.sh`, `demo-testnet.sh`, `summarize-run.mjs` (the summary a run ends with), `verify-testnet.sh`, `local-env.sh`, `probe-rpc-limits.mjs` (which public endpoints share a rate limit; read only) |
 | `docs/` | `architecture.md` (specification), `STATUS.md` (what works, what was measured), `BACKTEST.md` |
 
 ## Commands
@@ -51,11 +51,13 @@ parameter properties).
   trades (`KEEPER_MIN_GAS_*`, `REPLAY_MIN_SWAP_GAS`): an estimate describes one state, and a
   transaction that runs out of gas still pays its whole limit. A receipt's `gasUsed` equals the limit, so measure gas with
   `eth_estimateGas`, not from receipts.
-- **Public RPC endpoints allow 20 requests per second, and the requests of one machine add up.**
-  Each service gets its own endpoint in `demo-testnet.sh`, and the web app reads through the
-  watcher's (`web/src/lib/chain.ts`), never through one a service sends transactions with; the ops
-  tools aggregate reads through Multicall3; transactions are sent with
-  `eth_sendRawTransactionSync`, so there is no receipt polling.
+- **Public RPC endpoints are rate-limited per caller, and two of the three share one limit.**
+  `testnet-rpc.monad.xyz` and `rpc-testnet.monadinfra.com` count a caller's requests together
+  (20 per second, measured); Ankr's limit is separate. In `demo-testnet.sh` the keeper has the
+  first limit to itself, and the replayer, the watcher and the web app (`web/src/lib/chain.ts`)
+  use Ankr: do not put a second service on either Monad endpoint. The ops tools aggregate reads
+  through Multicall3; transactions are sent with `eth_sendRawTransactionSync`, so there is no
+  receipt polling.
 - **viem caches the block number for four seconds by default.** `createReadClient` turns the
   cache off; do not create clients any other way.
 - **The vault configuration is immutable and the vault has no owner.** A parameter change means a

@@ -101,6 +101,12 @@ by 0.27%. Hold ended at 72.9.
 - `eth_sendRawTransactionSync` answered with the receipt in about 190 ms.
 - Public RPC endpoints refuse more than 20 requests per second; thirteen parallel reads from one
   tool were enough to fail, which is why reads are aggregated through Multicall3.
+- Two of the three public endpoints share that limit (`node scripts/probe-rpc-limits.mjs`, read
+  only). Of 40 simultaneous requests to `rpc-testnet.monadinfra.com` 27 were refused, and during
+  that burst `testnet-rpc.monad.xyz` refused 8 of 10 requests sent 100 ms apart; with the roles
+  swapped, 24 of 40 and 10 of 10. A caller that kept asking 20 times per second after a burst had
+  32 of its next 40 requests refused. Ankr's endpoint answered every request during both bursts,
+  accepted 39 of 40 simultaneous requests of its own, and its burst did not touch the other two.
 - An estimate is for the state it ran on. A swap that is the first of its block needs about
   139,000 gas (it writes a TWAP observation), a later one about 122,000; a `rebalanceMany` whose
   account was not due yet when it was estimated needs 92,000 instead of 221,000. Both produced
@@ -161,7 +167,7 @@ Found by the project's own fuzz, invariant, limit and attack suites and by code 
 | The watcher counted every failed read silently | It reports the last error and exits non-zero when it measured nothing |
 | The keeper and the replayer took their gas limit from one estimate; when another trade landed first the call took a costlier path and ran out of gas (1 of 17 keeper transactions and 3 of 54 swaps in one run), and a lost price update doubled the next price step | Gas limit floors measured on testnet for `rebalanceMany` and for the swap, and the replayer tries a failed price update a second time. The two runs after the change: 32 keeper transactions and 121 swaps, none failed |
 | At 480x the last leg of the crash falls faster than the execution guard lets the vault sell, and a 6x position ended 0.6% under its floor | Measured per block and documented as a limit; the demo's default positions are 2x, 3x and 4x, which kept their floors in every run |
-| The web app's default read endpoint was the one the replayer sends through, so a browser on the machine running a replay counted against the replayer's rate limit. In one replay (blocks 85500969 to 85501203) that endpoint refused one send with HTTP 429; the tick's second attempt went through 1.1 s later, and the run played 60 of the scenario's 61 ticks with every position above its floor | The web app's default read endpoint is now the watcher's, which sends no transactions. Not established: whether the page was what exhausted the limit in that run |
+| The keeper, the replayer and the web app were spread over `testnet-rpc.monad.xyz` and `rpc-testnet.monadinfra.com` as if those were two rate limits; they are one (measured above). In two replays a send was refused with HTTP 429: one swap (blocks 85500969 to 85501203), then one swap and one `rebalanceMany` within 30 ms of each other (blocks 85504976 to 85505212). The tick's second attempt and the keeper's next pass repeated them, one and two price samples were skipped, and every position stayed above its floor | The keeper has that limit to itself; the replayer, the watcher and the web app use Ankr's separate limit. The run after the change (blocks 85507215 to 85507446): 61 ticks, 60 price updates, 18 keeper transactions, nothing refused and nothing failed; 2x, 3x and 4x ended at 94.94, 93.02 and 91.69, and a rebalance was included 3.56 blocks after it became due on average (6 at most) |
 
 ## Not done
 

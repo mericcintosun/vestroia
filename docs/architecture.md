@@ -210,11 +210,13 @@ All are plain Node.js 24 processes (TypeScript, viem) configured by environment 
   `KEEPER_MIN_GAS_PER_ACCOUNT` 90,000 per account; `REPLAY_MIN_SWAP_GAS` 155,000).
 - **Transactions are sent with `eth_sendRawTransactionSync`**, which answers with the receipt, so
   nothing polls for receipts. A lost answer is handled by re-submitting the same signed bytes.
-- **Public RPC endpoints allow 20 requests per second.** Each service uses its own endpoint, reads
-  are aggregated through Multicall3, and fee data and the position count are cached for a few
-  seconds. The web app reads through the watcher's endpoint and never through one a service sends
-  transactions with, because a browser on the machine that runs a replay counts against the same
-  limit.
+- **Public RPC endpoints are rate-limited per caller, and there are fewer limits than endpoints.**
+  `testnet-rpc.monad.xyz` and `rpc-testnet.monadinfra.com` allow 20 requests per second and count
+  one caller's requests together: a burst on either makes the other answer 429, and both keep
+  refusing while the caller keeps asking. Ankr's endpoint has its own limit (300 requests per 10
+  seconds). The keeper, whose delay decides whether a floor holds, therefore has the first limit
+  to itself; the replayer, the watcher and the web app share Ankr's. Reads are aggregated through
+  Multicall3, and fee data and the position count are cached for a few seconds.
 - **viem caches the block number for four seconds by default**, which is thirteen Monad blocks.
   Every client is created with that cache off.
 
