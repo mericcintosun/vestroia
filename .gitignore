@@ -31,3 +31,6 @@ logs/
 # OS / editor
 .DS_Store
 .idea/
+
+# local chain deployments are recreated on every run
+contracts/deployments/31337.json
