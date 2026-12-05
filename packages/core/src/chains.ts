@@ -1,0 +1,33 @@
+import { createPublicClient, http, webSocket } from "viem";
+import type { Chain, PublicClient } from "viem";
+import { foundry, monadTestnet } from "viem/chains";
+
+export const ANVIL_CHAIN_ID = 31337;
+export const MONAD_TESTNET_CHAIN_ID = 10143;
+
+export interface ResolvedChain {
+  chain: Chain;
+  rpcUrl: string;
+  wsUrl?: string;
+}
+
+export function resolveChain(chainId: number, overrides: { rpcUrl?: string | undefined; wsUrl?: string | undefined } = {}): ResolvedChain {
+  const chain = chainId === ANVIL_CHAIN_ID ? foundry : chainId === MONAD_TESTNET_CHAIN_ID ? monadTestnet : undefined;
+  if (chain === undefined) {
+    throw new Error(`unsupported CHAIN_ID ${chainId}; supported: ${ANVIL_CHAIN_ID} (anvil), ${MONAD_TESTNET_CHAIN_ID} (Monad testnet)`);
+  }
+  const rpcUrl = overrides.rpcUrl ?? chain.rpcUrls.default.http[0];
+  if (rpcUrl === undefined) throw new Error(`no RPC URL for chain ${chainId}`);
+  return overrides.wsUrl === undefined ? { chain, rpcUrl } : { chain, rpcUrl, wsUrl: overrides.wsUrl };
+}
+
+/** Client for reads and receipts. Reads use the default `latest` block tag. */
+export function createReadClient(resolved: ResolvedChain): PublicClient {
+  return createPublicClient({ chain: resolved.chain, transport: http(resolved.rpcUrl) });
+}
+
+/** Client whose block subscription runs over WebSocket when WS_URL is set; undefined otherwise. */
+export function createWatchClient(resolved: ResolvedChain): PublicClient | undefined {
+  if (resolved.wsUrl === undefined) return undefined;
+  return createPublicClient({ chain: resolved.chain, transport: webSocket(resolved.wsUrl) });
+}
