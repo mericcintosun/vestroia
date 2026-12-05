@@ -53,10 +53,12 @@ function harness(options: { due: () => Address[]; send: (call: TxCall) => Promis
     error: (msg, fields = {}) => void lines.push({ msg, fields }),
   };
   const sent: Address[][] = [];
+  const minGas: Array<bigint | undefined> = [];
   const sender: TxSenderLike = {
     send: (call) => {
       const decoded = decodeFunctionData({ abi: vaultAbi, data: call.data });
       sent.push([...((decoded.args as [Address[]])[0])]);
+      minGas.push(call.minGas);
       return options.send(call);
     },
   };
@@ -67,19 +69,21 @@ function harness(options: { due: () => Address[]; send: (call: TxCall) => Promis
     },
   };
   const stats = new KeeperStats();
-  const keeper = new Keeper({ vault: VAULT, reader, sender, logger, stats, batchSize: 2 });
-  return { keeper, stats, lines, sent };
+  const keeper = new Keeper({ vault: VAULT, reader, sender, logger, stats, batchSize: 2, minGasBase: 150_000n, minGasPerAccount: 90_000n });
+  return { keeper, stats, lines, sent, minGas };
 }
 
 test("one rebalanceMany per page, events logged with latency and fees", async () => {
   const due = [addr(1), addr(2), addr(3)];
-  const { keeper, stats, lines, sent } = harness({
+  const { keeper, stats, lines, sent, minGas } = harness({
     due: () => due,
     send: async () => result(12n, [rebalancedLog(addr(1), 1), simpleLog("RebalanceDeferred", addr(2)), simpleLog("FloorBreached", addr(3))]),
   });
   assert.deepEqual(await keeper.checkBlock(10n), { due: 3, dispatched: 2 });
   await keeper.drain();
   assert.deepEqual(sent, [[addr(1), addr(2)], [addr(3)]]);
+  // The gas floor budgets for every account of the page trading: base + per account.
+  assert.deepEqual(minGas, [330_000n, 240_000n]);
   const rebalanced = lines.find((line) => line.msg === "Rebalanced");
   assert.equal(rebalanced?.fields.firstSeenBlock, 10n);
   assert.equal(rebalanced?.fields.inclusionBlock, 12n);

@@ -152,7 +152,7 @@ async function chainSetup(config: ReturnType<typeof readReplayerConfig>, logger:
   ]);
   logger.info("pool", { pool: deployment.pool, feeBps, priceScale, riskDecimals, safeDecimals, operator });
 
-  const chainPort = { publicClient, sender, pool: deployment.pool, riskAsset, safeAsset, operator };
+  const chainPort = { publicClient, sender, pool: deployment.pool, riskAsset, safeAsset, operator, minSwapGas: config.minSwapGas };
   const inventory = await ensureInventory(
     createChainInventory(chainPort),
     [

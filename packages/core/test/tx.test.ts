@@ -96,6 +96,18 @@ test("send applies the gas buffer, fees, local nonce and reports the fee", async
   assert.equal(second.status, "success");
 });
 
+test("a call's minimum gas replaces a lower buffered estimate and never a higher one", async () => {
+  const fake = fakeBackend();
+  const sender = new TxSender(fake.backend, { chainId: 10143, gasBufferBps: 1000n });
+  await sender.init();
+  const raised = await sender.send({ ...CALL, minGas: 150_000n });
+  const kept = await sender.send({ ...CALL, minGas: 90_000n });
+  assert.deepEqual(fake.sent.map((tx) => tx.gas), [150_000n, 110_000n]);
+  assert.equal(raised.feePaidWei, 150_000n * 102n);
+  assert.equal(kept.gasLimit, 110_000n);
+  assert.ok(!("minGas" in (fake.sent[0] as object)));
+});
+
 test("concurrent send calls are serialized", async () => {
   const fake = fakeBackend();
   const sender = new TxSender(fake.backend, { chainId: 31337, gasBufferBps: 0n });

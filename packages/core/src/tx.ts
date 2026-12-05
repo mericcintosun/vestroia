@@ -9,9 +9,18 @@ export interface TxCall {
   to: Address;
   data: Hex;
   value?: bigint;
+  /**
+   * Lowest gas limit to send with. An estimate describes the state it ran against; when another
+   * transaction lands first the call can take a costlier path, and on Monad a transaction that
+   * runs out of gas still pays its whole limit. Callers set this for calls whose path can change.
+   */
+  minGas?: bigint;
 }
 
-export interface TxRequest extends TxCall {
+export interface TxRequest {
+  to: Address;
+  data: Hex;
+  value?: bigint;
   gas: bigint;
   nonce: number;
   maxFeePerGas: bigint;
@@ -157,7 +166,8 @@ export class TxSender implements TxSenderLike {
   async #execute(call: TxCall): Promise<TxResult> {
     if (this.#nonce === undefined) await this.#syncNonce();
     const estimate = await this.#retryTransient(() => this.#backend.estimateGas(call));
-    const gasLimit = bufferGas(estimate, this.#options.gasBufferBps);
+    const buffered = bufferGas(estimate, this.#options.gasBufferBps);
+    const gasLimit = call.minGas !== undefined && call.minGas > buffered ? call.minGas : buffered;
 
     const hash = await this.#submit(call, gasLimit);
     let receipt: BackendReceipt;
@@ -194,7 +204,9 @@ export class TxSender implements TxSenderLike {
         const nonce = this.#nonce as number;
         const fee = await this.#backend.getFeeData();
         const hash = await this.#backend.sendTransaction({
-          ...call,
+          to: call.to,
+          data: call.data,
+          ...(call.value === undefined ? {} : { value: call.value }),
           gas,
           nonce,
           ...computeFees(fee.baseFeePerGas, fee.maxPriorityFeePerGas),

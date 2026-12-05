@@ -12,6 +12,8 @@ export interface ChainPortParams {
   riskAsset: Address;
   safeAsset: Address;
   operator: Address;
+  /** Gas limit floor of a swap, see `REPLAY_MIN_SWAP_GAS`. */
+  minSwapGas?: bigint;
 }
 
 /** Last Sync event the pool emitted in a receipt: the reserves right after the swap. */
@@ -29,7 +31,7 @@ export function reservesFromSync(logs: readonly Log[], pool: Address): Reserves 
 }
 
 export function createChainPool(params: ChainPortParams): PoolPort {
-  const { publicClient, sender, pool, riskAsset, safeAsset, operator } = params;
+  const { publicClient, sender, pool, riskAsset, safeAsset, operator, minSwapGas } = params;
   return {
     async getReserves() {
       const [reserveRisk, reserveSafe] = await publicClient.readContract({ address: pool, abi: poolAbi, functionName: "getReserves" });
@@ -38,7 +40,7 @@ export function createChainPool(params: ChainPortParams): PoolPort {
     async swap(plan: SwapPlan): Promise<SwapOutcome> {
       const tokenIn = plan.tokenIn === "risk" ? riskAsset : safeAsset;
       const data = encodeFunctionData({ abi: poolAbi, functionName: "swapExactIn", args: [tokenIn, plan.amountIn, 0n, operator] });
-      const result = await sender.send({ to: pool, data });
+      const result = await sender.send({ to: pool, data, ...(minSwapGas === undefined ? {} : { minGas: minSwapGas }) });
       const swapLog = result.logs.find((log) => log.address.toLowerCase() === pool.toLowerCase() && isSwapEvent(log));
       const amountOut = swapLog === undefined ? 0n : decodeSwapAmountOut(swapLog);
       return { reserves: reservesFromSync(result.logs, pool), amountOut, feePaidWei: result.feePaidWei, txHash: result.hash, blockNumber: result.blockNumber };

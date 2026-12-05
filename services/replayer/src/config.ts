@@ -16,6 +16,8 @@ export interface ReplayerConfig {
   toSeconds: number | undefined;
   operatorKey: Hex | undefined;
   gasBufferBps: bigint;
+  /** Gas limit floor of a price-moving swap. */
+  minSwapGas: bigint;
   minRiskInventoryWhole: bigint;
   minSafeInventoryWhole: bigint;
   minMoveBps: bigint;
@@ -73,6 +75,10 @@ export function readReplayerConfig(reader: EnvReader, flags: CliFlags): Replayer
     toSeconds: toText === undefined ? undefined : reader.integer("REPLAY_TO", { min: 1 }),
     operatorKey: dryRun ? undefined : reader.privateKey("OPERATOR_PRIVATE_KEY"),
     gasBufferBps: BigInt(reader.integer("REPLAY_GAS_BUFFER_BPS", { default: 2000, min: 0, max: 100_000 })),
+    // Measured on Monad testnet: the first swap of a block writes a TWAP observation and needs about
+    // 139,000 gas, a later one in the same block about 122,000. An estimate of the second kind is too
+    // low when the swap lands first in its block.
+    minSwapGas: BigInt(reader.integer("REPLAY_MIN_SWAP_GAS", { default: 155_000, min: 0, max: 30_000_000 })),
     minRiskInventoryWhole: reader.bigint("REPLAY_MIN_RISK_INVENTORY", 1_000_000_000n),
     minSafeInventoryWhole: reader.bigint("REPLAY_MIN_SAFE_INVENTORY", 100_000_000n),
     minMoveBps: reader.bigint("REPLAY_MIN_MOVE_BPS", 2n),

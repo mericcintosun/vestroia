@@ -15,6 +15,9 @@ export interface KeeperDeps {
   logger: Logger;
   stats: KeeperStats;
   batchSize: number;
+  /** Gas limit floor of one rebalanceMany: `minGasBase + minGasPerAccount * accounts`. */
+  minGasBase: bigint;
+  minGasPerAccount: bigint;
 }
 
 export class Keeper {
@@ -55,11 +58,14 @@ export class Keeper {
   }
 
   async #rebalance(accounts: Address[], seenAtBlock: bigint): Promise<void> {
-    const { sender, logger, stats, vault } = this.#deps;
+    const { sender, logger, stats, vault, minGasBase, minGasPerAccount } = this.#deps;
     const firstSeen = new Map(accounts.map((account) => [account.toLowerCase(), this.#book.firstSeen(account) ?? seenAtBlock]));
     const data = encodeFunctionData({ abi: vaultAbi, functionName: "rebalanceMany", args: [accounts] });
+    // Whether an account trades is decided at inclusion. An estimate taken on a state where one of
+    // them was not due yet, or could not fill, is too low for the block where it does trade.
+    const minGas = minGasBase + minGasPerAccount * BigInt(accounts.length);
     try {
-      const result = await sender.send({ to: vault, data });
+      const result = await sender.send({ to: vault, data, minGas });
       stats.callsMade++;
       stats.totalFeePaidWei += result.feePaidWei;
       this.#report(result, accounts, firstSeen);

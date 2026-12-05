@@ -53,7 +53,16 @@ async function main(): Promise<void> {
       publicClient.readContract({ address: deployment.vault, abi: vaultAbi, functionName: "accountsPending", args: [start, count] }),
   };
   const stats = new KeeperStats();
-  const keeper = new Keeper({ vault: deployment.vault, reader: vaultReader, sender, logger, stats, batchSize: config.batchSize });
+  const keeper = new Keeper({
+    vault: deployment.vault,
+    reader: vaultReader,
+    sender,
+    logger,
+    stats,
+    batchSize: config.batchSize,
+    minGasBase: config.minGasBase,
+    minGasPerAccount: config.minGasPerAccount,
+  });
   const printSummary = (): void => logger.info("summary", { ...stats.summary() });
 
   if (values.once) {
@@ -82,6 +91,8 @@ async function main(): Promise<void> {
     chainId: config.base.chainId,
     batchSize: config.batchSize,
     gasBufferBps: config.gasBufferBps,
+    minGasBase: config.minGasBase,
+    minGasPerAccount: config.minGasPerAccount,
     blockSource: watchClient === undefined ? `polling ${POLL_INTERVAL_MS}ms` : "websocket",
   });
   const timer = setInterval(printSummary, SUMMARY_INTERVAL_MS);
