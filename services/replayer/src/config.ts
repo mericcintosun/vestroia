@@ -6,6 +6,8 @@ export interface ReplayerConfig {
   base: BaseEnv;
   dryRun: boolean;
   reset: boolean;
+  /** Move the pool to the scenario's start price, let the TWAP settle, and stop. */
+  resetOnly: boolean;
   scenarioFile: string;
   /** Scenario seconds played per wall-clock second, times 1000. */
   speedMilli: bigint;
@@ -27,6 +29,7 @@ export interface CliFlags {
   from?: string | undefined;
   to?: string | undefined;
   "no-reset"?: boolean | undefined;
+  "reset-only"?: boolean | undefined;
   "dry-run"?: boolean | undefined;
 }
 
@@ -45,6 +48,7 @@ export function overlayFlags(env: Record<string, string | undefined>, flags: Cli
 /** Reads the replayer's variables into `reader`; the caller runs `reader.assertValid()`. */
 export function readReplayerConfig(reader: EnvReader, flags: CliFlags): ReplayerConfig {
   const dryRun = flags["dry-run"] === true;
+  if (flags["reset-only"] === true && flags["no-reset"] === true) reader.addProblem("--reset-only and --no-reset exclude each other");
   // A dry run touches no chain, so it needs neither a deployment nor keys.
   const base = readBaseEnv(reader, dryRun ? { chainId: 31337 } : {});
   const speedText = reader.string("REPLAY_SPEED", "480");
@@ -61,6 +65,7 @@ export function readReplayerConfig(reader: EnvReader, flags: CliFlags): Replayer
     base,
     dryRun,
     reset: flags["no-reset"] !== true,
+    resetOnly: flags["reset-only"] === true,
     scenarioFile: reader.string("SCENARIO_FILE"),
     speedMilli,
     tickMs: reader.integer("REPLAY_TICK_MS", { default: 1000, min: 1 }),

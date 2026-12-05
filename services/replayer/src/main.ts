@@ -5,6 +5,7 @@ import {
   EnvReader,
   createAccountContext,
   createLogger,
+  formatDecimal,
   loadDeployment,
   loadDotEnv,
   poolAbi,
@@ -47,6 +48,7 @@ async function main(): Promise<void> {
       from: { type: "string" },
       to: { type: "string" },
       "no-reset": { type: "boolean", default: false },
+      "reset-only": { type: "boolean", default: false },
       "dry-run": { type: "boolean", default: false },
     },
   });
@@ -88,6 +90,12 @@ async function main(): Promise<void> {
   if (config.reset) {
     await engine.moveTo(startPriceWad, "reset");
     await setup.settle(abort.signal);
+  }
+  if (config.resetOnly) {
+    // Positions are opened between this step and the replay, so they start at the scenario's first price.
+    logger.info("reset complete", { startPrice: formatDecimal(startPriceWad, 18), ...stats.summary() });
+    process.stdout.write("", () => process.exit(0));
+    return;
   }
   await runReplay({
     scenario,
