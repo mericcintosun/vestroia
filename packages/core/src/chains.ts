@@ -21,13 +21,17 @@ export function resolveChain(chainId: number, overrides: { rpcUrl?: string | und
   return overrides.wsUrl === undefined ? { chain, rpcUrl } : { chain, rpcUrl, wsUrl: overrides.wsUrl };
 }
 
-/** Client for reads and receipts. Reads use the default `latest` block tag. */
+/**
+ * Client for reads and receipts. Reads use the default `latest` block tag.
+ * viem caches the block number for four seconds by default, which is thirteen Monad blocks; the
+ * cache is switched off so that every caller sees the block the chain is actually at.
+ */
 export function createReadClient(resolved: ResolvedChain): PublicClient {
-  return createPublicClient({ chain: resolved.chain, transport: http(resolved.rpcUrl) });
+  return createPublicClient({ chain: resolved.chain, transport: http(resolved.rpcUrl), cacheTime: 0 });
 }
 
 /** Client whose block subscription runs over WebSocket when WS_URL is set; undefined otherwise. */
 export function createWatchClient(resolved: ResolvedChain): PublicClient | undefined {
   if (resolved.wsUrl === undefined) return undefined;
-  return createPublicClient({ chain: resolved.chain, transport: webSocket(resolved.wsUrl) });
+  return createPublicClient({ chain: resolved.chain, transport: webSocket(resolved.wsUrl), cacheTime: 0 });
 }
