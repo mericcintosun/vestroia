@@ -27,7 +27,7 @@ export function SwitchChainButton({ className = "" }: { className?: string }) {
         onClick={() => switchChain({ chainId: monadTestnet.id, addEthereumChainParameter: addChainParameter })}
         className={`rounded-lg bg-risk px-4 py-2 text-sm font-semibold text-ink hover:brightness-110 disabled:opacity-60 ${className}`}
       >
-        {isPending ? "Ağ değiştiriliyor…" : "Monad Testnet'e geç"}
+        {isPending ? "Switching network…" : "Switch to Monad Testnet"}
       </button>
       {error !== null && <span className="max-w-64 text-xs text-breach">{error.message.split("\n")[0]}</span>}
     </span>
@@ -47,7 +47,7 @@ export function ConnectButton({ large = false }: { large?: boolean }) {
         {wrongChain && <SwitchChainButton />}
         <span className="rounded-lg border border-rule bg-panel px-3 py-2 font-mono text-sm text-text">{shortAddress(address)}</span>
         <button type="button" onClick={() => disconnect()} className="text-sm text-muted hover:text-text">
-          Bağlantıyı kes
+          Disconnect
         </button>
       </span>
     );
@@ -61,7 +61,7 @@ export function ConnectButton({ large = false }: { large?: boolean }) {
         onClick={() => connector !== undefined && connect({ connector, chainId: monadTestnet.id })}
         className={`rounded-lg bg-accent font-semibold text-white hover:brightness-110 disabled:opacity-60 ${size}`}
       >
-        {isPending || status === "connecting" ? "Bağlanıyor…" : "Cüzdanı bağla"}
+        {isPending || status === "connecting" ? "Connecting…" : "Connect wallet"}
       </button>
       {error !== null && <span className="max-w-72 text-right text-xs text-breach">{error.message.split("\n")[0]}</span>}
     </span>

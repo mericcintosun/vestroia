@@ -9,7 +9,7 @@ import { vaultAbi } from "@/generated/abi/vault.ts";
 import { fallBound } from "@/lib/bound.ts";
 import { explorerTx } from "@/lib/chain.ts";
 import { deployment } from "@/lib/deployment.ts";
-import { ablativeSuffix, formatPercentTr, formatUnitsTr, ratio } from "@/lib/format.ts";
+import { formatAmount, formatPercent, ratio } from "@/lib/format.ts";
 import type { Snapshot, UserState, VaultConfig } from "@/lib/reads.ts";
 import { useTx } from "./useTx.ts";
 import type { TxState } from "./useTx.ts";
@@ -53,11 +53,11 @@ function Button({ children, onClick, disabled, tone = "accent" }: { children: Re
 function TxLine({ tx }: { tx: TxState | undefined }) {
   if (tx === undefined) return null;
   const phase = {
-    estimating: "Gaz tahmin ediliyor…",
-    signing: "Cüzdanda onay bekleniyor…",
-    pending: "Zincirde onay bekleniyor…",
-    done: "Tamamlandı.",
-    failed: "Başarısız.",
+    estimating: "Estimating gas…",
+    signing: "Waiting for approval in the wallet…",
+    pending: "Waiting for confirmation on the chain…",
+    done: "Done.",
+    failed: "Failed.",
   }[tx.phase];
   return (
     <div className={`mt-4 rounded-lg border px-4 py-3 text-sm ${tx.phase === "failed" ? "border-breach/50 text-breach" : tx.phase === "done" ? "border-safe/40 text-safe" : "border-rule text-muted"}`}>
@@ -66,13 +66,13 @@ function TxLine({ tx }: { tx: TxState | undefined }) {
       </div>
       {tx.gas !== undefined && (
         <div className="num mt-1 text-xs text-muted">
-          Gaz limiti {formatUnitsTr(tx.gas, 0, 0)} (tahmin + %10; Monad limiti ücretlendirir)
-          {tx.maxCostWei !== undefined && tx.maxCostWei > 0n && <> · en fazla {formatUnitsTr(tx.maxCostWei, 18, 5)} MON</>}
+          Gas limit {formatAmount(tx.gas, 0, 0)} (estimate + 10%; Monad charges the limit)
+          {tx.maxCostWei !== undefined && tx.maxCostWei > 0n && <> · at most {formatAmount(tx.maxCostWei, 18, 5)} MON</>}
         </div>
       )}
       {tx.hash !== undefined && (
         <a href={explorerTx(tx.hash)} target="_blank" rel="noreferrer" className="mt-1 inline-block text-xs text-accent hover:underline">
-          İşlemi gezginde gör ↗
+          View the transaction in the explorer ↗
         </a>
       )}
     </div>
@@ -80,7 +80,7 @@ function TxLine({ tx }: { tx: TxState | undefined }) {
 }
 
 function parseAmount(text: string, decimals: number): bigint | undefined {
-  const normalized = text.trim().replace(/\./g, "").replace(",", ".");
+  const normalized = text.trim().replace(/,/g, "");
   if (normalized === "" || !/^\d*(\.\d*)?$/.test(normalized)) return undefined;
   try {
     return parseUnits(normalized, decimals);
@@ -95,22 +95,22 @@ function Faucet({ config, user, snapshot, send, busy }: { config: VaultConfig; u
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rule bg-panel-2 px-4 py-3">
       <div className="num text-sm text-muted">
-        Cüzdan: <span className="text-text">{formatUnitsTr(user.safeBalance, config.safeDecimals, 2)}</span> {config.safeSymbol} ·{" "}
-        <span className="text-text">{formatUnitsTr(user.nativeBalance, 18, 4)}</span> MON (gaz)
-        {user.nativeBalance === 0n && <span className="ml-2 text-risk">Gaz için cüzdanda test MON olmalı.</span>}
+        Wallet: <span className="text-text">{formatAmount(user.safeBalance, config.safeDecimals, 2)}</span> {config.safeSymbol} ·{" "}
+        <span className="text-text">{formatAmount(user.nativeBalance, 18, 4)}</span> MON (gas)
+        {user.nativeBalance === 0n && <span className="ml-2 text-risk">The wallet needs test MON for gas.</span>}
       </div>
       <div className="flex items-center gap-3">
         {wait > 0 && (
           <span className="num text-xs text-dim">
-            Musluk {Math.floor(wait / 60)} dk {wait % 60} sn sonra tekrar açılır
+            Faucet reopens in {Math.floor(wait / 60)} min {wait % 60} s
           </span>
         )}
         <Button
           tone="plain"
           disabled={busy || wait > 0 || disabledFaucet}
-          onClick={() => void send(`Musluk: ${formatUnitsTr(config.faucetAmount, config.safeDecimals, 0)} ${config.safeSymbol}`, { address: deployment.safeAsset, abi: testTokenAbi, functionName: "faucet", args: [] })}
+          onClick={() => void send(`Faucet: ${formatAmount(config.faucetAmount, config.safeDecimals, 0)} ${config.safeSymbol}`, { address: deployment.safeAsset, abi: testTokenAbi, functionName: "faucet", args: [] })}
         >
-          {disabledFaucet ? "Musluk kapalı" : `Test ${config.safeSymbol} al (${formatUnitsTr(config.faucetAmount, config.safeDecimals, 0)})`}
+          {disabledFaucet ? "Faucet closed" : `Get test ${config.safeSymbol} (${formatAmount(config.faucetAmount, config.safeDecimals, 0)})`}
         </Button>
       </div>
     </div>
@@ -129,13 +129,12 @@ const multiplierWad = (m: number): bigint => (BigInt(Math.round(m * 2)) * WAD) /
 
 function BoundSentence({ config, multiplier }: { config: VaultConfig; multiplier: number }) {
   const bound = Math.min(fallBound(config.rebalanceBandBps / 1e4, multiplier, config.maxDeviationBps / 1e4), 1);
-  const shown = formatPercentTr(bound, 1);
+  const shown = formatPercent(bound, 1);
   return (
     <p className="rounded-lg border border-accent/40 bg-accent-soft px-4 py-3 text-sm text-text">
-      Bu çarpanla, iki dengeleme arasında fiyat yaklaşık <span className="num font-semibold">{shown}</span>
-      {ablativeSuffix(shown)} az düştüğü sürece taban hedefi korunur.
+      With this multiplier, the floor target holds as long as the price falls by less than about <span className="num font-semibold">{shown}</span> between two rebalances.
       <span className="mt-1 block text-xs text-muted">
-        Hesap: dengeleme bandı {formatPercentTr(config.rebalanceBandBps / 1e4, 0)}, kasanın kabul ettiği en kötü işlem maliyeti {formatPercentTr(config.maxDeviationBps / 1e4, 0)} (zincirden).
+        Basis: rebalance band {formatPercent(config.rebalanceBandBps / 1e4, 0)}, worst trade cost the vault accepts {formatPercent(config.maxDeviationBps / 1e4, 0)} (read from the chain).
       </span>
     </p>
   );
@@ -156,22 +155,22 @@ function OpenForm({ config, user, snapshot }: { config: VaultConfig; user: UserS
     return target < amount ? target : amount;
   })();
   const problems: string[] = [];
-  if (amount === undefined) problems.push("Geçerli bir tutar gir.");
+  if (amount === undefined) problems.push("Enter a valid amount.");
   else {
-    if (amount < config.minDeposit) problems.push(`En az ${formatUnitsTr(config.minDeposit, config.safeDecimals, 2)} ${config.safeSymbol} yatırılabilir.`);
-    if (amount > user.safeBalance) problems.push(`Cüzdanda yeterli ${config.safeSymbol} yok; önce musluktan al.`);
+    if (amount < config.minDeposit) problems.push(`The minimum deposit is ${formatAmount(config.minDeposit, config.safeDecimals, 2)} ${config.safeSymbol}.`);
+    if (amount > user.safeBalance) problems.push(`The wallet does not hold enough ${config.safeSymbol}; get some from the faucet first.`);
   }
   const ok = problems.length === 0 && amount !== undefined && !wrongChain;
   const approved = amount !== undefined && user.allowance >= amount;
-  const money = (v: bigint): string => `${formatUnitsTr(v, config.safeDecimals, 2)} ${config.safeSymbol}`;
+  const money = (v: bigint): string => `${formatAmount(v, config.safeDecimals, 2)} ${config.safeSymbol}`;
 
   return (
-    <Card title="Pozisyon aç" aside={wrongChain ? <SwitchChainButton /> : undefined}>
+    <Card title="Open a position" aside={wrongChain ? <SwitchChainButton /> : undefined}>
       <Faucet config={config} user={user} snapshot={snapshot} send={send} busy={busy} />
       <div className="mt-6 grid gap-8 lg:grid-cols-2">
         <div className="space-y-6">
           <label className="block">
-            <span className="text-sm text-muted">Yatırılacak tutar ({config.safeSymbol})</span>
+            <span className="text-sm text-muted">Amount to deposit ({config.safeSymbol})</span>
             <div className="mt-2 flex gap-2">
               <input
                 value={amountText}
@@ -179,24 +178,24 @@ function OpenForm({ config, user, snapshot }: { config: VaultConfig; user: UserS
                 inputMode="decimal"
                 className="num w-full rounded-lg border border-rule bg-ink px-4 py-3 text-2xl text-text outline-none focus:border-accent"
               />
-              <Button tone="plain" onClick={() => setAmountText(formatUnitsTr(user.safeBalance, config.safeDecimals, 2).replace(/\./g, ""))}>
-                Tümü
+              <Button tone="plain" onClick={() => setAmountText(formatAmount(user.safeBalance, config.safeDecimals, 2).replace(/\./g, ""))}>
+                Max
               </Button>
             </div>
           </label>
           <label className="block">
             <div className="flex items-baseline justify-between">
-              <span className="text-sm text-muted">Taban: korunacak pay</span>
-              <span className="num text-2xl font-semibold">{formatPercentTr(floorBps / 1e4, 0)}</span>
+              <span className="text-sm text-muted">Floor: the share to protect</span>
+              <span className="num text-2xl font-semibold">{formatPercent(floorBps / 1e4, 0)}</span>
             </div>
             <input type="range" min={config.minFloorBps} max={config.maxFloorBps} step={100} value={floorBps} onChange={(e) => setFloorBps(Number(e.target.value))} className="mt-3 w-full" />
             <div className="num flex justify-between text-xs text-dim">
-              <span>{formatPercentTr(config.minFloorBps / 1e4, 0)}</span>
-              <span>{formatPercentTr(config.maxFloorBps / 1e4, 0)}</span>
+              <span>{formatPercent(config.minFloorBps / 1e4, 0)}</span>
+              <span>{formatPercent(config.maxFloorBps / 1e4, 0)}</span>
             </div>
           </label>
           <div>
-            <span className="text-sm text-muted">Çarpan</span>
+            <span className="text-sm text-muted">Multiplier</span>
             <div className="mt-2 flex flex-wrap gap-2">
               {options.map((m) => (
                 <button
@@ -205,7 +204,7 @@ function OpenForm({ config, user, snapshot }: { config: VaultConfig; user: UserS
                   onClick={() => setMultiplier(m)}
                   className={`num rounded-lg border px-3 py-2 text-base ${m === multiplier ? "border-accent bg-accent text-white" : "border-rule bg-panel-2 text-muted hover:text-text"}`}
                 >
-                  {m.toLocaleString("tr-TR")}x
+                  {m.toLocaleString("en-US")}x
                 </button>
               ))}
             </div>
@@ -213,10 +212,10 @@ function OpenForm({ config, user, snapshot }: { config: VaultConfig; user: UserS
         </div>
         <div className="space-y-4">
           <div>
-            <Row label="Korunan tutar (taban hedefi)" value={money(floor)} />
-            <Row label="Başlangıçta riskli varlığa giden" value={money(exposure)} tone="text-risk" />
-            <Row label="Başlangıçta güvenli varlıkta kalan" value={money(amount === undefined ? 0n : amount - exposure)} tone="text-safe" />
-            <Row label="Riskli varlık payı" value={amount === undefined || amount === 0n ? "-" : formatPercentTr(ratio(exposure, amount), 1)} />
+            <Row label="Protected amount (floor target)" value={money(floor)} />
+            <Row label="Initially sent to the risk asset" value={money(exposure)} tone="text-risk" />
+            <Row label="Initially kept in the safe asset" value={money(amount === undefined ? 0n : amount - exposure)} tone="text-safe" />
+            <Row label="Risk asset share" value={amount === undefined || amount === 0n ? "-" : formatPercent(ratio(exposure, amount), 1)} />
           </div>
           <BoundSentence config={config} multiplier={multiplier} />
           {problems.length > 0 && <div className="text-sm text-risk">{problems.join(" ")}</div>}
@@ -224,18 +223,18 @@ function OpenForm({ config, user, snapshot }: { config: VaultConfig; user: UserS
             <Button
               tone="plain"
               disabled={!ok || approved || busy}
-              onClick={() => amount !== undefined && void send(`Onay: ${money(amount)}`, { address: deployment.safeAsset, abi: testTokenAbi, functionName: "approve", args: [deployment.vault, amount] })}
+              onClick={() => amount !== undefined && void send(`Approve: ${money(amount)}`, { address: deployment.safeAsset, abi: testTokenAbi, functionName: "approve", args: [deployment.vault, amount] })}
             >
-              {approved ? "1 · Onaylandı" : "1 · Tutarı onayla"}
+              {approved ? "1 · Approved" : "1 · Approve amount"}
             </Button>
             <Button
               disabled={!ok || !approved || busy}
-              onClick={() => amount !== undefined && void send("Pozisyon aç", { address: deployment.vault, abi: vaultAbi, functionName: "open", args: [amount, floorBps, mWad] })}
+              onClick={() => amount !== undefined && void send("Open a position", { address: deployment.vault, abi: vaultAbi, functionName: "open", args: [amount, floorBps, mWad] })}
             >
-              2 · Pozisyonu aç
+              2 · Open position
             </Button>
           </div>
-          <p className="text-xs text-dim">Onay yalnızca bu tutar kadardır (sınırsız onay istenmez). Açılış işlemi, pozisyonu hedefine getiren dengelemeyi de aynı işlemde dener.</p>
+          <p className="text-xs text-dim">The approval covers this amount only (no unlimited approval is requested). The opening transaction also attempts the rebalance that brings the position to its target.</p>
           <TxLine tx={tx} />
         </div>
       </div>
@@ -255,7 +254,7 @@ function ShareChips({ value, onChange }: { value: number; onChange: (v: number) 
           onClick={() => onChange(bps)}
           className={`num rounded-lg border px-3 py-2 ${bps === value ? "border-accent bg-accent text-white" : "border-rule bg-panel-2 text-muted hover:text-text"}`}
         >
-          {formatPercentTr(bps / 1e4, 0)}
+          {formatPercent(bps / 1e4, 0)}
         </button>
       ))}
     </div>
@@ -279,7 +278,7 @@ function Manage({ config, user, snapshot }: { config: VaultConfig; user: UserSta
     const t = (cushion * p.multiplierWad) / WAD;
     return t < value ? t : value;
   })();
-  const money = (v: bigint): string => `${formatUnitsTr(v, config.safeDecimals, 2)} ${config.safeSymbol}`;
+  const money = (v: bigint): string => `${formatAmount(v, config.safeDecimals, 2)} ${config.safeSymbol}`;
   const below = value < floor;
   const disabled = busy || wrongChain;
 
@@ -292,13 +291,13 @@ function Manage({ config, user, snapshot }: { config: VaultConfig; user: UserSta
 
   return (
     <Card
-      title="Pozisyonum"
+      title="My position"
       aside={
         <div className="flex items-center gap-3">
           {wrongChain && <SwitchChainButton />}
           {p.needsRebalance && (
-            <Button tone="risk" disabled={disabled} onClick={() => void send("Şimdi dengele", { address: deployment.vault, abi: vaultAbi, functionName: "rebalance", args: [user.account] })}>
-              Şimdi dengele
+            <Button tone="risk" disabled={disabled} onClick={() => void send("Rebalance now", { address: deployment.vault, abi: vaultAbi, functionName: "rebalance", args: [user.account] })}>
+              Rebalance now
             </Button>
           )}
         </div>
@@ -306,21 +305,21 @@ function Manage({ config, user, snapshot }: { config: VaultConfig; user: UserSta
     >
       <div className="grid gap-8 lg:grid-cols-[1fr_1.3fr]">
         <div>
-          <div className="text-sm text-muted">Değer (TWAP ile)</div>
-          <div className={`num text-5xl font-semibold ${below ? "text-breach" : "text-text"}`}>{formatUnitsTr(value, config.safeDecimals, 2)}</div>
+          <div className="text-sm text-muted">Value (TWAP)</div>
+          <div className={`num text-5xl font-semibold ${below ? "text-breach" : "text-text"}`}>{formatAmount(value, config.safeDecimals, 2)}</div>
           <div className="my-3 h-1 w-full rounded-sm bg-floor" />
           <div className="flex items-baseline justify-between">
-            <span className="text-sm text-muted">Taban</span>
-            <span className="num text-2xl text-text">{formatUnitsTr(floor, config.safeDecimals, 2)}</span>
+            <span className="text-sm text-muted">Floor</span>
+            <span className="num text-2xl text-text">{formatAmount(floor, config.safeDecimals, 2)}</span>
           </div>
           <div className="mt-4">
-            <Row label="Değer / taban" value={formatPercentTr(ratio(value, floor), 2)} tone={below ? "text-breach" : "text-text"} />
-            <Row label="Yastık (değer − taban)" value={money(cushion)} />
-            <Row label="Riskli varlık tutarı / hedef" value={`${formatUnitsTr(exposure, config.safeDecimals, 2)} / ${formatUnitsTr(target, config.safeDecimals, 2)}`} tone="text-risk" />
-            <Row label="Güvenli varlık" value={money(p.safeBalance)} tone="text-safe" />
-            <Row label="Riskli varlık" value={`${formatUnitsTr(p.riskBalance, config.riskDecimals, 2)} ${config.riskSymbol}`} tone="text-risk" />
-            <Row label="Anapara (yatırılan − çekilen)" value={money(p.principal)} />
-            <Row label="Çarpan · taban oranı" value={`${formatUnitsTr(p.multiplierWad, 18, 1)}x · ${formatPercentTr(p.floorBps / 1e4, 0)}`} />
+            <Row label="Value / floor" value={formatPercent(ratio(value, floor), 2)} tone={below ? "text-breach" : "text-text"} />
+            <Row label="Cushion (value − floor)" value={money(cushion)} />
+            <Row label="Risk asset amount / target" value={`${formatAmount(exposure, config.safeDecimals, 2)} / ${formatAmount(target, config.safeDecimals, 2)}`} tone="text-risk" />
+            <Row label="Safe asset" value={money(p.safeBalance)} tone="text-safe" />
+            <Row label="Risk asset" value={`${formatAmount(p.riskBalance, config.riskDecimals, 2)} ${config.riskSymbol}`} tone="text-risk" />
+            <Row label="Principal (deposited − withdrawn)" value={money(p.principal)} />
+            <Row label="Multiplier · floor share" value={`${formatAmount(p.multiplierWad, 18, 1)}x · ${formatPercent(p.floorBps / 1e4, 0)}`} />
           </div>
           <div className="mt-4">
             <BoundSentence config={config} multiplier={Number(p.multiplierWad) / 1e18} />
@@ -331,10 +330,10 @@ function Manage({ config, user, snapshot }: { config: VaultConfig; user: UserSta
           <div className="mt-5 flex flex-wrap gap-2 border-b border-rule pb-3">
             {(
               [
-                ["withdraw", "Çek"],
-                ["inkind", "Varlık olarak çek"],
-                ["deposit", "Yatır"],
-                ["lock", "Kazancı kilitle"],
+                ["withdraw", "Withdraw"],
+                ["inkind", "Withdraw in kind"],
+                ["deposit", "Deposit"],
+                ["lock", "Lock in gains"],
               ] as const
             ).map(([key, label]) => (
               <button key={key} type="button" onClick={() => setTab(key)} className={`rounded-lg px-3 py-2 text-sm ${tab === key ? "bg-panel-2 text-text" : "text-muted hover:text-text"}`}>
@@ -345,71 +344,71 @@ function Manage({ config, user, snapshot }: { config: VaultConfig; user: UserSta
           <div className="mt-4 space-y-4">
             {tab === "withdraw" && (
               <>
-                <p className="text-sm text-muted">Payın riskli kısmı havuzda satılır, tamamı {config.safeSymbol} olarak ödenir. %100 pozisyonu kapatır.</p>
+                <p className="text-sm text-muted">The risk part of your share is sold in the pool and everything is paid out in {config.safeSymbol}. 100% closes the position.</p>
                 <ShareChips value={shareBps} onChange={setShareBps} />
-                <Row label="Payın TWAP değeri" value={money(withdrawValue)} />
-                <Row label="Kabul edilen en düşük ödeme (%3 tolerans)" value={money(minSafeOut)} />
+                <Row label="TWAP value of the share" value={money(withdrawValue)} />
+                <Row label="Lowest accepted payout (3% tolerance)" value={money(minSafeOut)} />
                 <Button
                   disabled={disabled || minSafeOut === 0n}
-                  onClick={() => void send(`Çek (${formatPercentTr(shareBps / 1e4, 0)})`, { address: deployment.vault, abi: vaultAbi, functionName: "withdraw", args: [shareBps, minSafeOut] })}
+                  onClick={() => void send(`Withdraw (${formatPercent(shareBps / 1e4, 0)})`, { address: deployment.vault, abi: vaultAbi, functionName: "withdraw", args: [shareBps, minSafeOut] })}
                 >
-                  {formatPercentTr(shareBps / 1e4, 0)} çek
+                  Withdraw {formatPercent(shareBps / 1e4, 0)}
                 </Button>
               </>
             )}
             {tab === "inkind" && (
               <>
-                <p className="text-sm text-muted">Takas yapmadan, iki varlığı da payın oranında cüzdana gönderir. Havuz kullanılamaz durumdayken de çalışır.</p>
+                <p className="text-sm text-muted">Without a swap, sends both assets to your wallet in proportion to the share. It also works when the pool is unusable.</p>
                 <ShareChips value={shareBps} onChange={setShareBps} />
-                <Row label={`${config.safeSymbol} çıkışı`} value={money((p.safeBalance * BigInt(shareBps)) / 10_000n)} tone="text-safe" />
-                <Row label={`${config.riskSymbol} çıkışı`} value={`${formatUnitsTr((p.riskBalance * BigInt(shareBps)) / 10_000n, config.riskDecimals, 2)} ${config.riskSymbol}`} tone="text-risk" />
+                <Row label={`${config.safeSymbol} out`} value={money((p.safeBalance * BigInt(shareBps)) / 10_000n)} tone="text-safe" />
+                <Row label={`${config.riskSymbol} out`} value={`${formatAmount((p.riskBalance * BigInt(shareBps)) / 10_000n, config.riskDecimals, 2)} ${config.riskSymbol}`} tone="text-risk" />
                 <Button
                   disabled={disabled}
-                  onClick={() => void send(`Varlık olarak çek (${formatPercentTr(shareBps / 1e4, 0)})`, { address: deployment.vault, abi: vaultAbi, functionName: "withdrawInKind", args: [shareBps] })}
+                  onClick={() => void send(`Withdraw in kind (${formatPercent(shareBps / 1e4, 0)})`, { address: deployment.vault, abi: vaultAbi, functionName: "withdrawInKind", args: [shareBps] })}
                 >
-                  {formatPercentTr(shareBps / 1e4, 0)} varlık olarak çek
+                  Withdraw {formatPercent(shareBps / 1e4, 0)} in kind
                 </Button>
               </>
             )}
             {tab === "deposit" && (
               <>
-                <p className="text-sm text-muted">Pozisyona ekler; taban, eklenen tutarın {formatPercentTr(p.floorBps / 1e4, 0)} kadarı yükselir.</p>
+                <p className="text-sm text-muted">Adds to the position; the floor rises by {formatPercent(p.floorBps / 1e4, 0)} of the amount added.</p>
                 <input
                   value={depositText}
                   onChange={(e) => setDepositText(e.target.value)}
                   inputMode="decimal"
                   className="num w-full rounded-lg border border-rule bg-ink px-4 py-3 text-xl text-text outline-none focus:border-accent"
                 />
-                {depositAmount !== undefined && <Row label="Taban artışı" value={money((depositAmount * BigInt(p.floorBps)) / 10_000n)} />}
+                {depositAmount !== undefined && <Row label="Floor increase" value={money((depositAmount * BigInt(p.floorBps)) / 10_000n)} />}
                 <div className="flex flex-wrap gap-3">
                   <Button
                     tone="plain"
                     disabled={disabled || !depositOk || depositApproved}
                     onClick={() => depositAmount !== undefined && void send(`Onay: ${money(depositAmount)}`, { address: deployment.safeAsset, abi: testTokenAbi, functionName: "approve", args: [deployment.vault, depositAmount] })}
                   >
-                    {depositApproved ? "1 · Onaylandı" : "1 · Tutarı onayla"}
+                    {depositApproved ? "1 · Approved" : "1 · Approve amount"}
                   </Button>
                   <Button
                     disabled={disabled || !depositOk || !depositApproved}
-                    onClick={() => depositAmount !== undefined && void send("Yatır", { address: deployment.vault, abi: vaultAbi, functionName: "deposit", args: [depositAmount] })}
+                    onClick={() => depositAmount !== undefined && void send("Deposit", { address: deployment.vault, abi: vaultAbi, functionName: "deposit", args: [depositAmount] })}
                   >
-                    2 · Yatır
+                    2 · Deposit
                   </Button>
                 </div>
-                {depositAmount !== undefined && depositAmount > user.safeBalance && <div className="text-sm text-risk">Cüzdanda yeterli {config.safeSymbol} yok.</div>}
+                {depositAmount !== undefined && depositAmount > user.safeBalance && <div className="text-sm text-risk">The wallet does not hold enough {config.safeSymbol}.</div>}
               </>
             )}
             {tab === "lock" && (
               <>
                 <p className="text-sm text-muted">
-                  Tabanı, pozisyonun şu anki değerinin aynı oranına ({formatPercentTr(p.floorBps / 1e4, 0)}) yükseltir. Fiyat yükseldiyse kazancın bir kısmı taban hedefine alınır; taban hiçbir zaman
-                  düşürülmez.
+                  Raises the floor to the same share ({formatPercent(p.floorBps / 1e4, 0)}) of the position's current value. If the price has risen, part of the gain is moved into the floor target; the floor is never
+                  lowered.
                 </p>
-                <Row label="Şimdiki taban" value={money(floor)} />
-                <Row label="Kilitlenince taban (yaklaşık)" value={money(lockedFloor)} tone={lockedFloor > floor ? "text-safe" : "text-muted"} />
-                {lockedFloor <= floor && <div className="text-sm text-dim">Şu anki değerin {formatPercentTr(p.floorBps / 1e4, 0)} kadarı mevcut tabanın üstünde değil; kilitlenecek kazanç yok.</div>}
-                <Button disabled={disabled || lockedFloor <= floor} onClick={() => void send("Kazancı kilitle", { address: deployment.vault, abi: vaultAbi, functionName: "lockGains", args: [] })}>
-                  Kazancı kilitle
+                <Row label="Current floor" value={money(floor)} />
+                <Row label="Floor after locking (approximate)" value={money(lockedFloor)} tone={lockedFloor > floor ? "text-safe" : "text-muted"} />
+                {lockedFloor <= floor && <div className="text-sm text-dim">{formatPercent(p.floorBps / 1e4, 0)} of the current value is not above the current floor; there are no gains to lock in.</div>}
+                <Button disabled={disabled || lockedFloor <= floor} onClick={() => void send("Lock in gains", { address: deployment.vault, abi: vaultAbi, functionName: "lockGains", args: [] })}>
+                  Lock in gains
                 </Button>
               </>
             )}
@@ -428,19 +427,19 @@ export function PositionPanel() {
   if (address === undefined) {
     body = (
       <div className="flex flex-col items-center gap-4 rounded-2xl border border-dashed border-rule bg-panel px-6 py-12 text-center">
-        <p className="max-w-xl text-muted">Pozisyon açmak ya da kendi pozisyonunu yönetmek için tarayıcı cüzdanını (MetaMask, Rabby…) bağla. Canlı izleme cüzdansız da çalışır.</p>
+        <p className="max-w-xl text-muted">Connect a browser wallet (MetaMask, Rabby…) to open a position or manage your own. Live works without a wallet.</p>
         <ConnectButton large />
       </div>
     );
   } else if (config === undefined || snapshot === undefined || snapshot.user === undefined || snapshot.user.account.toLowerCase() !== address.toLowerCase()) {
-    body = <div className="rounded-2xl border border-rule bg-panel px-6 py-10 text-center text-muted">Hesabın zincirden okunuyor…</div>;
+    body = <div className="rounded-2xl border border-rule bg-panel px-6 py-10 text-center text-muted">Reading your account from the chain…</div>;
   } else if (snapshot.user.position === undefined) {
     body = <OpenForm config={config} user={snapshot.user} snapshot={snapshot} />;
   } else {
     body = <Manage config={config} user={snapshot.user} snapshot={snapshot} />;
   }
   return (
-    <section id="pozisyon" className="py-8">
+    <section id="position" className="py-8">
       {body}
     </section>
   );

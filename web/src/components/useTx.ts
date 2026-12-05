@@ -44,7 +44,7 @@ export function useTx() {
 
   async function send(label: string, request: WriteRequest): Promise<boolean> {
     if (walletClient === undefined || address === undefined) {
-      setTx({ label, phase: "failed", error: "Cüzdan bağlı değil ya da Monad testnet'te değil." });
+      setTx({ label, phase: "failed", error: "The wallet is not connected, or it is not on Monad testnet." });
       return false;
     }
     let state: TxState = { label, phase: "estimating" };
@@ -60,7 +60,7 @@ export function useTx() {
       setTx(state);
       const receipt = await client.waitForTransactionReceipt({ hash, pollingInterval: 500, timeout: 90_000 });
       if (receipt.status !== "success") {
-        setTx({ ...state, phase: "failed", error: "İşlem zincirde geri alındı (revert)." });
+        setTx({ ...state, phase: "failed", error: "The transaction reverted on the chain." });
         return false;
       }
       setTx({ ...state, phase: "done" });

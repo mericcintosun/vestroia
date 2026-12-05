@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import type { Address } from "viem";
 import { useConnection } from "wagmi";
 import { deployment } from "@/lib/deployment.ts";
-import { formatPercentTr, formatUnitsTr, shortAddress } from "@/lib/format.ts";
+import { formatPercent, formatAmount, shortAddress } from "@/lib/format.ts";
 import { readHistory } from "@/lib/reads.ts";
 import type { Checkpoint } from "@/lib/reads.ts";
 import { useVaultData } from "./VaultData.tsx";
@@ -23,7 +23,7 @@ interface Point {
 }
 
 function timeLabel(seconds: number): string {
-  return new Date(seconds * 1000).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  return new Date(seconds * 1000).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
 export function HistoryChart() {
@@ -62,18 +62,18 @@ export function HistoryChart() {
 
   const header = (
     <div className="mb-4">
-      <h2 className="text-2xl font-semibold tracking-tight">Geçmiş</h2>
+      <h2 className="text-2xl font-semibold tracking-tight">History</h2>
       <p className="mt-1 text-sm text-muted">
-        Pozisyon değeri ve tabanı, kasanın zincirde tuttuğu kayıt noktalarından (açılış, ekleme, kazanç kilitleme ve her dengeleme sonrası); son nokta canlı değerdir.
+        Position value and floor, from the checkpoints the vault keeps on chain (at opening, on each deposit, on locking in gains and after every rebalance); the last point is the live value.
       </p>
     </div>
   );
 
   if (account === undefined || config === undefined || snapshot === undefined) {
     return (
-      <section id="gecmis" className="py-8">
+      <section id="history" className="py-8">
         {header}
-        <div className="rounded-2xl border border-rule bg-panel px-6 py-10 text-center text-muted">Grafiği görmek için canlı izlemede bir satıra tıkla ya da pozisyonu olan cüzdanını bağla.</div>
+        <div className="rounded-2xl border border-rule bg-panel px-6 py-10 text-center text-muted">Click a row in Live to see its chart, or connect a wallet that has a position.</div>
       </section>
     );
   }
@@ -87,9 +87,9 @@ export function HistoryChart() {
 
   let chart: ReactNode;
   if (position === undefined) {
-    chart = <div className="px-6 py-10 text-center text-muted">{shortAddress(account)} hesabının açık pozisyonu yok.</div>;
+    chart = <div className="px-6 py-10 text-center text-muted">{shortAddress(account)} has no open position.</div>;
   } else if (history === undefined || history.account !== account) {
-    chart = <div className="px-6 py-10 text-center text-muted">{error !== undefined ? `Geçmiş okunamadı: ${error}` : "Geçmiş zincirden okunuyor…"}</div>;
+    chart = <div className="px-6 py-10 text-center text-muted">{error !== undefined ? `Could not read the history: ${error}` : "Reading the history from the chain…"}</div>;
   } else {
     const t0 = points[0]?.t ?? 0;
     const t1 = Math.max(points[points.length - 1]?.t ?? t0 + 1, t0 + 1);
@@ -115,12 +115,12 @@ export function HistoryChart() {
     const last = points[points.length - 1];
     chart = (
       <div className="px-4 pb-4 pt-2">
-        <svg viewBox={`0 0 ${W} ${H1}`} className="w-full" role="img" aria-label="Pozisyon değeri ve taban">
+        <svg viewBox={`0 0 ${W} ${H1}`} className="w-full" role="img" aria-label="Position value and floor">
           {ticks.map((v) => (
             <g key={v}>
               <line x1={PAD.left} x2={W - PAD.right} y1={y(v)} y2={y(v)} stroke="#1e2840" strokeDasharray="3 5" />
               <text x={PAD.left - 10} y={y(v) + 4} textAnchor="end" fontSize="13" fill="#5b6580" className="num">
-                {v.toLocaleString("tr-TR", { maximumFractionDigits: 2, minimumFractionDigits: 2 })}
+                {v.toLocaleString("en-US", { maximumFractionDigits: 2, minimumFractionDigits: 2 })}
               </text>
             </g>
           ))}
@@ -133,7 +133,7 @@ export function HistoryChart() {
             <g>
               <line x1={PAD.left} x2={W - PAD.right} y1={floorY} y2={floorY} stroke="#e6e9f2" strokeWidth="3" />
               <text x={W - PAD.right} y={floorY + 20} textAnchor="end" fontSize="14" fill="#e6e9f2">
-                güncel taban {floor.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                current floor {floor.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </text>
             </g>
           )}
@@ -145,17 +145,17 @@ export function HistoryChart() {
           </text>
         </svg>
         <div className="mt-2 flex items-center justify-between px-2 text-xs text-muted">
-          <span>Riskli varlık payı</span>
-          {last !== undefined && <span className="num text-risk">şimdi {formatPercentTr(last.exposure, 1)}</span>}
+          <span>Risk asset share</span>
+          {last !== undefined && <span className="num text-risk">now {formatPercent(last.exposure, 1)}</span>}
         </div>
-        <svg viewBox={`0 0 ${W} ${H2}`} className="w-full" role="img" aria-label="Riskli varlık payı">
+        <svg viewBox={`0 0 ${W} ${H2}`} className="w-full" role="img" aria-label="Risk asset share">
           <rect x={PAD.left} y={PAD.top} width={W - PAD.left - PAD.right} height={H2 - PAD.top - PAD.bottom} fill="#2dd4bf" opacity="0.12" />
           <path d={exposureArea} fill="#f5a524" opacity="0.85" />
           <text x={PAD.left - 10} y={y2(1) + 4} textAnchor="end" fontSize="12" fill="#5b6580">
-            %100
+            100%
           </text>
           <text x={PAD.left - 10} y={y2(0) + 4} textAnchor="end" fontSize="12" fill="#5b6580">
-            %0
+            0%
           </text>
         </svg>
       </div>
@@ -163,14 +163,14 @@ export function HistoryChart() {
   }
 
   return (
-    <section id="gecmis" className="py-8">
+    <section id="history" className="py-8">
       {header}
       <div className="rounded-2xl border border-rule bg-panel">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule px-5 py-3 text-sm">
           <span className="font-mono text-text">{shortAddress(account)}</span>
           {position !== undefined && (
             <span className="num text-muted">
-              {formatUnitsTr(position.multiplierWad, 18, 1)}x · taban {formatUnitsTr(position.floor, config.safeDecimals, 2)} {config.safeSymbol} · {position.checkpointCount} kayıt noktası
+              {formatAmount(position.multiplierWad, 18, 1)}x · floor {formatAmount(position.floor, config.safeDecimals, 2)} {config.safeSymbol} · {position.checkpointCount} checkpoints
             </span>
           )}
         </div>

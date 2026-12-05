@@ -1,6 +1,7 @@
 import summary from "@/generated/backtest-summary.json";
 import { Backtest } from "@/components/Backtest.tsx";
 import type { BacktestRun } from "@/components/Backtest.tsx";
+import { Details } from "@/components/Details.tsx";
 import { EventFeed } from "@/components/EventFeed.tsx";
 import { Footer } from "@/components/Footer.tsx";
 import { Header } from "@/components/Header.tsx";
@@ -35,20 +36,22 @@ export default function Page() {
       <Hero />
       <HowItWorks />
       <Simulator />
-      <VaultStats />
       <LiveWatch />
       <div className="grid gap-x-8 xl:grid-cols-[1.15fr_1fr]">
         <HistoryChart />
         <EventFeed />
       </div>
       <PositionPanel />
-      <Backtest
-        runs={runs}
-        headlineFeeBps={summary.headline.feeBps}
-        bandBps={summary.headline.bandBps}
-        generatedAt={summary.generatedAt}
-        source={`${summary.source.exchange} ${summary.source.symbol}`}
-      />
+      <Details>
+        <VaultStats />
+        <Backtest
+          runs={runs}
+          headlineFeeBps={summary.headline.feeBps}
+          bandBps={summary.headline.bandBps}
+          generatedAt={summary.generatedAt}
+          source={`${summary.source.exchange} ${summary.source.symbol}`}
+        />
+      </Details>
       <Footer />
     </main>
   );

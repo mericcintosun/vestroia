@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { formatNumberTr } from "@/lib/format.ts";
+import { formatNumber } from "@/lib/format.ts";
 
 export interface BacktestRun {
   window: string;
@@ -16,16 +16,16 @@ export interface BacktestRun {
 }
 
 const WINDOW_LABELS: Record<string, string> = {
-  crash: "Çöküş (14 gün)",
-  "unlock-day": "Kilit açılım günü",
-  "unlock-crash-8h": "Kilit açılımı, 8 saatlik düşüş",
-  "unlock-crash-4h": "Kilit açılımı, 4 saatlik düşüş",
-  rally: "Yükseliş (14 gün)",
-  chop: "Yatay seyir (14 gün)",
-  full: "Tüm veri",
+  crash: "Crash (14 days)",
+  "unlock-day": "Unlock day",
+  "unlock-crash-8h": "Unlock, 8-hour fall",
+  "unlock-crash-4h": "Unlock, 4-hour fall",
+  rally: "Rally (14 days)",
+  chop: "Sideways (14 days)",
+  full: "All data",
 };
 
-const INTERVAL_LABELS: Record<number, string> = { 0.3: "0,3 sn (bir Monad bloğu)", 1: "1 sn", 12: "12 sn", 60: "1 dk", 3600: "1 saat", 86400: "1 gün" };
+const INTERVAL_LABELS: Record<number, string> = { 0.3: "0.3 s (one Monad block)", 1: "1 s", 12: "12 s", 60: "1 min", 3600: "1 hour", 86400: "1 day" };
 
 export function Backtest({ runs, headlineFeeBps, bandBps, generatedAt, source }: { runs: BacktestRun[]; headlineFeeBps: number; bandBps: number; generatedAt: string; source: string }) {
   const intervals = [...new Set(runs.map((r) => r.intervalSeconds))].sort((a, b) => a - b);
@@ -38,28 +38,28 @@ export function Backtest({ runs, headlineFeeBps, bandBps, generatedAt, source }:
   const windows = windowOrder.filter((w) => selected.some((r) => r.window === w));
 
   return (
-    <section id="geri-test" className="py-8">
+    <section id="backtest" className="py-8">
       <div className="mb-4">
-        <h2 className="text-2xl font-semibold tracking-tight">Geri test</h2>
+        <h2 className="text-2xl font-semibold tracking-tight">Backtest</h2>
         <p className="mt-1 max-w-4xl text-sm text-muted">
-          Gerçek MON/USDT fiyatları ({source}) üzerinde aynı kural, kayan noktalı bir simülasyonla: başlangıç 100, taban 90, dengeleme bandı %{formatNumberTr(bandBps / 100, 0)}. Her hücre bitiş
-          değeri ve dönem içindeki en düşük değerdir; tabanın altına inen koşular kırmızıdır. Geçmiş veri geleceği göstermez. Üretim: {generatedAt}.
+          The same rule on real MON/USDT prices ({source}), in a floating-point simulation: start 100, floor 90, rebalance band {formatNumber(bandBps / 100, 0)}%. Each cell is the final value
+          and the lowest value during the period; runs that fell below the floor are red. Past data does not predict the future. Generated: {generatedAt}.
         </p>
       </div>
       <div className="mb-4 flex flex-wrap items-center gap-6 text-sm">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-muted">Kontrol aralığı</span>
+          <span className="text-muted">Check interval</span>
           {intervals.map((i) => (
             <button key={i} type="button" onClick={() => setInterval(i)} className={`rounded-lg border px-3 py-1.5 ${i === interval ? "border-accent bg-accent text-white" : "border-rule bg-panel text-muted hover:text-text"}`}>
-              {INTERVAL_LABELS[i] ?? `${i} sn`}
+              {INTERVAL_LABELS[i] ?? `${i} s`}
             </button>
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-muted">Havuz ücreti</span>
+          <span className="text-muted">Pool fee</span>
           {fees.map((f) => (
             <button key={f} type="button" onClick={() => setFee(f)} className={`rounded-lg border px-3 py-1.5 ${f === fee ? "border-accent bg-accent text-white" : "border-rule bg-panel text-muted hover:text-text"}`}>
-              %{formatNumberTr(f / 100, 2)}
+              {formatNumber(f / 100, 2)}%
             </button>
           ))}
         </div>
@@ -68,11 +68,11 @@ export function Backtest({ runs, headlineFeeBps, bandBps, generatedAt, source }:
         <table className="w-full min-w-[1000px] text-left">
           <thead>
             <tr className="border-b border-rule text-xs tracking-wide text-dim">
-              <th className="px-5 py-3 font-normal">Dönem</th>
-              <th className="px-4 py-3 font-normal">MON tutmak: bitiş</th>
+              <th className="px-5 py-3 font-normal">Period</th>
+              <th className="px-4 py-3 font-normal">Holding MON: final</th>
               {multipliers.map((m) => (
                 <th key={m} className="px-4 py-3 font-normal">
-                  {m}x: bitiş / en düşük
+                  {m}x: final / lowest
                 </th>
               ))}
             </tr>
@@ -84,14 +84,14 @@ export function Backtest({ runs, headlineFeeBps, bandBps, generatedAt, source }:
               return (
                 <tr key={w} className="border-b border-rule/70 last:border-b-0">
                   <td className="px-5 py-3 text-text">{WINDOW_LABELS[w] ?? w}</td>
-                  <td className={`num px-4 py-3 text-lg ${hold !== undefined && hold < 90 ? "text-risk" : "text-text"}`}>{hold === undefined ? "-" : formatNumberTr(hold, 2)}</td>
+                  <td className={`num px-4 py-3 text-lg ${hold !== undefined && hold < 90 ? "text-risk" : "text-text"}`}>{hold === undefined ? "-" : formatNumber(hold, 2)}</td>
                   {multipliers.map((m) => {
                     const run = row.find((r) => r.multiplier === m);
-                    if (run === undefined) return <td key={m} className="px-4 py-3 text-dim">veri yok</td>;
+                    if (run === undefined) return <td key={m} className="px-4 py-3 text-dim">no data</td>;
                     return (
                       <td key={m} className="num px-4 py-3">
-                        <span className="text-lg text-text">{formatNumberTr(run.final, 2)}</span>
-                        <span className={`ml-2 text-sm ${run.breached ? "font-semibold text-breach" : "text-muted"}`}>/ {formatNumberTr(run.min, 2)}</span>
+                        <span className="text-lg text-text">{formatNumber(run.final, 2)}</span>
+                        <span className={`ml-2 text-sm ${run.breached ? "font-semibold text-breach" : "text-muted"}`}>/ {formatNumber(run.min, 2)}</span>
                       </td>
                     );
                   })}
@@ -101,7 +101,7 @@ export function Backtest({ runs, headlineFeeBps, bandBps, generatedAt, source }:
             {windows.length === 0 && (
               <tr>
                 <td colSpan={multipliers.length + 2} className="px-5 py-8 text-center text-muted">
-                  Bu aralık ve ücret için özet dosyasında koşu yok.
+                  No runs in the summary file for this interval and fee.
                 </td>
               </tr>
             )}
@@ -109,8 +109,8 @@ export function Backtest({ runs, headlineFeeBps, bandBps, generatedAt, source }:
         </table>
       </div>
       <p className="mt-2 text-xs text-dim">
-        MON tutmanın dönem içindeki en düşük değeri özet dosyasında bulunmadığı için yalnızca bitiş değeri gösterilir. 1 saniyenin altındaki aralıklar yalnızca tik verisi olan kilit açılımı dönemlerinde
-        vardır. Simülasyonda TWAP gecikmesi, fiyat etkisi ve kayma yoktur.
+        The lowest value of holding MON during the period is not in the summary file, so only its final value is shown. Intervals under 1 second exist only for the unlock periods, which have
+        tick data. The simulation has no TWAP lag, price impact or slippage.
       </p>
     </section>
   );

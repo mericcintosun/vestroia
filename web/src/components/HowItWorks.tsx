@@ -4,10 +4,9 @@ import { motion } from "motion/react";
 import Image from "next/image";
 import type { StaticImageData } from "next/image";
 import floorArt from "@/assets/brand/how-floor.png";
-import keeperArt from "@/assets/brand/how-keeper.png";
 import sellArt from "@/assets/brand/how-sell.png";
 import splitArt from "@/assets/brand/how-split.png";
-import { formatPercentTr } from "@/lib/format.ts";
+import { formatPercent } from "@/lib/format.ts";
 import { Reveal } from "./Reveal.tsx";
 import { useVaultData } from "./VaultData.tsx";
 
@@ -19,20 +18,21 @@ interface Step {
 
 export function HowItWorks() {
   const { config } = useVaultData();
-  const band = config === undefined ? "belirli bir oranda" : formatPercentTr(config.rebalanceBandBps / 1e4, 0);
+  const drift = config === undefined ? "too far" : formatPercent(config.rebalanceBandBps / 1e4, 0);
   const steps: Step[] = [
-    { art: floorArt, title: "Tabanını seç", text: "Paranın yüzde kaçını korumak istiyorsun? 100 yatırıp %90 dersen taban 90 olur." },
-    { art: splitArt, title: "Kasa parayı ikiye ayırır", text: "Tabanın üstünde kalan kısım yastıktır. Yastığın çarpan katı riskli varlıkta, kalanı güvenli varlıkta durur." },
-    { art: sellArt, title: "Fiyat düştükçe satar", text: "Fiyat düşünce yastık incelir; kasa riskli varlığı azaltıp güvenli varlığa geçer. Fiyat yükselince tersini yapar." },
-    { art: keeperArt, title: "Bot nöbette", text: `Pozisyon hedeften ${band} saptığında dengelemeyi herkes tetikleyebilir. Keeper botu bunu senin yerine yapar.` },
+    { art: floorArt, title: "Pick your floor", text: "Choose how much of your deposit you want to keep. Deposit 100 at 90%: your floor is 90." },
+    { art: splitArt, title: "The vault splits your deposit", text: "What sits above the floor is your cushion. A multiple of it goes into the risk asset; the rest stays in the safe asset." },
+    { art: sellArt, title: "It sells as the price falls", text: `A falling price shrinks the cushion, so a keeper bot sells the risk asset whenever your position drifts ${drift} from its target. When the price rises, it buys back.` },
   ];
   return (
-    <section id="nasil-calisir" className="pt-20">
+    <section id="how-it-works" className="pt-20">
       <Reveal>
-        <h2 className="text-3xl font-semibold tracking-tight">Nasıl çalışır?</h2>
-        <p className="mt-2 max-w-2xl text-muted">Dört adım, tek kural: riskli varlıktaki pay = çarpan × (değer − taban).</p>
+        <h2 className="text-3xl font-semibold tracking-tight">How it works</h2>
+        <p className="mt-2 max-w-2xl text-muted">
+          Three steps, one rule: <span className="num text-text">risk asset = multiplier × (value − floor)</span>.
+        </p>
       </Reveal>
-      <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-8 grid gap-4 md:grid-cols-3">
         {steps.map((step, index) => (
           <Reveal key={step.title} delay={index * 0.08}>
             <motion.article

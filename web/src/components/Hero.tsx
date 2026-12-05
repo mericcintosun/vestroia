@@ -51,14 +51,16 @@ function Stat({ icon, label, children, unit }: { icon: ReactNode; label: string;
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">{icon}</span>
       <div className="min-w-0">
         <div className="text-xs text-muted">{label}</div>
-        <div className="num text-2xl font-semibold leading-tight text-text">{children}</div>
-        {unit !== undefined && <div className="text-xs text-dim">{unit}</div>}
+        <div className="num text-2xl font-semibold leading-tight text-text">
+          {children}
+          {unit !== undefined && <span className="ml-1.5 text-sm font-normal text-muted">{unit}</span>}
+        </div>
       </div>
     </div>
   );
 }
 
-const reading = <span className="text-sm font-normal text-dim">Zincirden okunuyor…</span>;
+const reading = <span className="text-sm font-normal text-dim">Reading from the chain…</span>;
 
 export function Hero() {
   const { snapshot, config } = useVaultData();
@@ -74,26 +76,23 @@ export function Hero() {
       <motion.div variants={list} initial="hidden" animate="shown" className="relative px-6 pb-10 pt-12 sm:px-10 lg:px-14 lg:pb-16 lg:pt-20">
         <motion.div variants={item} className="inline-flex items-center gap-2 rounded-full border border-rule bg-panel/70 px-3 py-1.5 text-xs text-muted backdrop-blur">
           <span className="live-dot h-2 w-2 rounded-full bg-safe" />
-          Monad test ağında çalışıyor · emanetsiz
+          Live on Monad testnet · non-custodial
         </motion.div>
         <motion.h1 variants={item} className="mt-6 max-w-3xl text-4xl font-semibold leading-[1.08] tracking-tight text-text sm:text-5xl lg:text-6xl">
-          Ne kadarını koruyacağını <span className="text-accent">sen seç.</span>
+          Put a <span className="text-accent">floor</span> under your crypto.
         </motion.h1>
         <motion.p variants={item} className="mt-5 max-w-xl text-lg leading-relaxed text-muted">
-          Vestroia taban hedefli bir kasa: fiyat düştükçe riskli varlığı kendiliğinden satar ve pozisyonunu seçtiğin tabanın üstünde tutmayı hedefler. Paranı yalnızca sen
-          çekebilirsin.
+          Deposit 100 and set your floor at 90. When the price falls, the vault sells the risk asset on its own, aiming to keep your position above 90. Only you can
+          withdraw.
         </motion.p>
         <motion.div variants={item} className="mt-8 flex flex-wrap items-center gap-3">
-          <a href="#dene" className="group inline-flex items-center gap-2 rounded-xl bg-accent px-6 py-3.5 text-base font-semibold text-white shadow-[0_8px_30px_rgb(131_110_249/0.35)] transition hover:brightness-110">
-            Kendin dene
+          <a href="#try" className="group inline-flex items-center gap-2 rounded-xl bg-accent px-6 py-3.5 text-base font-semibold text-white shadow-[0_8px_30px_rgb(131_110_249/0.35)] transition hover:brightness-110">
+            Try it
             <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
           </a>
-          <a href="#pozisyon" className="inline-flex items-center gap-2 rounded-xl border border-rule bg-panel/70 px-6 py-3.5 text-base font-semibold text-text backdrop-blur transition hover:border-accent/60">
-            Pozisyon aç
-          </a>
-          <a href="#canli-izleme" className="inline-flex items-center gap-2 px-3 py-3.5 text-sm font-medium text-muted transition hover:text-text">
+          <a href="#live" className="inline-flex items-center gap-2 rounded-xl border border-rule bg-panel/70 px-6 py-3.5 text-base font-semibold text-text backdrop-blur transition hover:border-accent/60">
             <Activity className="h-4 w-4" />
-            Canlı izle
+            Watch it live
           </a>
         </motion.div>
       </motion.div>
@@ -107,18 +106,22 @@ export function Hero() {
         {/* Taban looks over the edge of the panel: its top border is the floor line. */}
         <div className="pointer-events-none absolute bottom-full right-6 hidden overflow-hidden sm:block">
           <motion.div initial={{ y: "100%" }} animate={{ y: 0 }} transition={{ duration: 0.7, delay: 1.5, ease: [0.3, 1.3, 0.5, 1] }}>
-            <Image src={peek} alt="Taban, Vestroia'nın maskotu, çizginin üstünden bakıyor" className="h-auto w-32 lg:w-36" priority />
+            <Image src={peek} alt="Taban, Vestroia's mascot, looking over the floor line" className="h-auto w-32 lg:w-36" priority />
           </motion.div>
         </div>
         <div className="grid divide-y divide-rule/70 rounded-2xl border border-rule border-t-floor/70 bg-panel/80 backdrop-blur-md sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-          <Stat icon={<Users className="h-5 w-5" />} label="Açık pozisyon">
-            {snapshot === undefined ? reading : <NumberFlow value={Number(snapshot.accountCount)} locales="tr-TR" />}
+          <Stat icon={<Users className="h-5 w-5" />} label="Open positions right now">
+            {snapshot === undefined ? reading : <NumberFlow value={Number(snapshot.accountCount)} locales="en-US" />}
           </Stat>
-          <Stat icon={<Layers className="h-5 w-5" />} label="Kasadaki toplam değer" {...(config === undefined ? {} : { unit: `${config.safeSymbol}, TWAP ile` })}>
-            {total === undefined ? reading : <NumberFlow value={total} locales="tr-TR" format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }} />}
+          <Stat icon={<Layers className="h-5 w-5" />} label="Held by the vault" {...(config === undefined || total === undefined ? {} : { unit: config.safeSymbol })}>
+            {total === undefined ? reading : <NumberFlow value={total} locales="en-US" format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }} />}
           </Stat>
-          <Stat icon={<Activity className="h-5 w-5" />} label="Riskli varlığın fiyatı" {...(config === undefined ? {} : { unit: `${config.safeSymbol} / ${config.riskSymbol}, TWAP` })}>
-            {price === undefined ? reading : <NumberFlow value={price} locales="tr-TR" format={{ minimumFractionDigits: 6, maximumFractionDigits: 6 }} />}
+          <Stat
+            icon={<Activity className="h-5 w-5" />}
+            label={config === undefined ? "Risk asset price" : `${config.riskSymbol} price`}
+            {...(config === undefined || price === undefined ? {} : { unit: config.safeSymbol })}
+          >
+            {price === undefined ? reading : <NumberFlow value={price} locales="en-US" format={{ minimumFractionDigits: 6, maximumFractionDigits: 6 }} />}
           </Stat>
         </div>
       </motion.div>

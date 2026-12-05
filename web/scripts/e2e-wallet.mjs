@@ -106,7 +106,7 @@ const SHIM = `(() => {
 
 // --- the page --------------------------------------------------------------------------------
 const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : {}) });
-const context = await browser.newContext({ viewport: { width: 1440, height: 1100 }, locale: "tr-TR", colorScheme: "dark" });
+const context = await browser.newContext({ viewport: { width: 1440, height: 1100 }, locale: "en-US", colorScheme: "dark" });
 await context.exposeFunction("__e2eSigner", signer);
 await context.addInitScript(SHIM);
 const page = await context.newPage();
@@ -117,24 +117,24 @@ page.on("console", (m) => {
 });
 page.on("pageerror", (e) => problems.push(`page: ${String(e).slice(0, 240)}`));
 
-const panel = page.locator("#pozisyon");
+const panel = page.locator("#position");
 const steps = [];
 const text = async () => (await panel.innerText()).replace(/\s+/g, " ");
 const heading = async (name) => (await panel.getByRole("heading", { name, exact: true }).count()) > 0;
 const button = (name) => panel.getByRole("button", { name, exact: true });
 /** What the panel shows: the position's value and floor, and the wallet's test dollars. */
 const numbers = (t) => ({
-  value: t.match(/Değer \(TWAP ile\) ([\d.,]+)/)?.[1],
-  floor: t.match(/Taban ([\d.,]+)/)?.[1],
-  wallet: t.match(/Cüzdan: ([\d.,]+) /)?.[1],
+  value: t.match(/Value \(TWAP\) ([\d.,]+)/)?.[1],
+  floor: t.match(/Floor ([\d.,]+)/)?.[1],
+  wallet: t.match(/Wallet: ([\d.,]+) /)?.[1],
 });
-const fromTr = (s) => (s === undefined ? undefined : Number(s.replace(/\./g, "").replace(",", ".")));
+const toNumber = (s) => (s === undefined ? undefined : Number(s.replace(/,/g, "")));
 
 async function waitFor(desc, predicate, timeoutMs = 60_000) {
   const start = Date.now();
   for (;;) {
     const t = await text();
-    const failed = t.match(/[^.:]{0,60}: Başarısız\.[^·]{0,220}/);
+    const failed = t.match(/[^.:]{0,60}: Failed\.[^·]{0,220}/);
     if (failed) throw new Error(`${desc}: the page says "${failed[0].trim()}"`);
     if (await predicate(t)) return t;
     if (Date.now() - start > timeoutMs) throw new Error(`${desc}: timed out after ${timeoutMs / 1000} s; panel: ${t.slice(0, 260)}`);
@@ -157,45 +157,45 @@ async function step(name, action, done, timeoutMs) {
 let failure;
 try {
   await page.goto(pageUrl, { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "Cüzdanı bağla" }).first().waitFor();
+  await page.getByRole("button", { name: "Connect wallet" }).first().waitFor();
   await page.waitForTimeout(1500);
 
   await step(
     "connect",
-    () => page.getByRole("button", { name: "Cüzdanı bağla" }).first().click(),
-    async () => ((await heading("Pozisyonum")) || (await heading("Pozisyon aç"))) && (await page.getByText(short).count()) > 0,
+    () => page.getByRole("button", { name: "Connect wallet" }).first().click(),
+    async () => ((await heading("My position")) || (await heading("Open a position"))) && (await page.getByText(short).count()) > 0,
     30_000,
   );
 
-  if (await heading("Pozisyonum")) {
+  if (await heading("My position")) {
     await step(
       "withdraw 100% (close the existing position)",
       async () => {
-        await button("Çek").click();
-        await panel.getByRole("button", { name: /^%\s?100$/ }).click();
-        await panel.getByRole("button", { name: /^%\s?100 çek$/ }).click();
+        await button("Withdraw").click();
+        await panel.getByRole("button", { name: /^100%$/ }).click();
+        await panel.getByRole("button", { name: /^Withdraw 100%$/ }).click();
       },
-      () => heading("Pozisyon aç"),
+      () => heading("Open a position"),
     );
   }
 
-  const faucet = panel.getByRole("button", { name: /^Test \S+ al/ });
+  const faucet = panel.getByRole("button", { name: /^Get test \S+ \(/ });
   if (await faucet.isEnabled()) {
-    await step("faucet", () => faucet.click(), (t) => /Musluk: [\d.]+ \S+: Tamamlandı\./.test(t));
+    await step("faucet", () => faucet.click(), (t) => /Faucet: [\d,]+ \S+: Done\./.test(t));
   } else {
-    steps.push({ step: "faucet", ok: null, skipped: (await text()).match(/Musluk \d+ dk \d+ sn sonra tekrar açılır/)?.[0] ?? "the button is disabled" });
+    steps.push({ step: "faucet", ok: null, skipped: (await text()).match(/Faucet reopens in \d+ min \d+ s/)?.[0] ?? "the button is disabled" });
   }
 
-  const balance = fromTr(numbers(await text()).wallet) ?? 0;
+  const balance = toNumber(numbers(await text()).wallet) ?? 0;
   if (balance < 100) await panel.locator('input[inputmode="decimal"]').first().fill(balance >= 50 ? "50" : "10");
-  if ((await button("1 · Onaylandı").count()) === 0) {
-    await step("approve (open)", () => button("1 · Tutarı onayla").click(), async () => (await button("1 · Onaylandı").count()) > 0);
+  if ((await button("1 · Approved").count()) === 0) {
+    await step("approve (open)", () => button("1 · Approve amount").click(), async () => (await button("1 · Approved").count()) > 0);
   }
-  await step("open", () => button("2 · Pozisyonu aç").click(), () => heading("Pozisyonum"));
+  await step("open", () => button("2 · Open position").click(), () => heading("My position"));
 
   // The market moves: the operator sets the pool to the scenario's first price. After a crash
   // replay that is a rise of about 37%, which leaves the new position due and with a gain.
-  const prices = async () => (await page.locator("body").innerText()).match(/TWAP ([\d,]+) · spot ([\d,]+)/);
+  const prices = async () => (await page.locator("body").innerText()).match(/TWAP ([\d.,]+) · spot ([\d.,]+)/);
   const priceBefore = (await prices())?.[1];
   execFileSync("node", ["services/replayer/src/main.ts", "--scenario", "analysis/scenarios/unlock-crash-8h.json", "--reset-only"], {
     cwd: REPO,
@@ -211,43 +211,43 @@ try {
   }
   steps.push({ step: "price moved by the operator", ok: true, from: priceBefore, to: (await prices())?.[1] });
 
-  await button("Şimdi dengele").waitFor({ timeout: 30_000 });
-  await step("rebalance now", () => button("Şimdi dengele").click(), (t) => t.includes("Şimdi dengele: Tamamlandı."));
+  await button("Rebalance now").waitFor({ timeout: 30_000 });
+  await step("rebalance now", () => button("Rebalance now").click(), (t) => t.includes("Rebalance now: Done."));
 
   await step(
     "lock gains",
     async () => {
-      await button("Kazancı kilitle").first().click(); // the tab
-      await button("Kazancı kilitle").last().click(); // the action
+      await button("Lock in gains").first().click(); // the tab
+      await button("Lock in gains").last().click(); // the action
     },
-    (t) => t.includes("Kazancı kilitle: Tamamlandı."),
+    (t) => t.includes("Lock in gains: Done."),
   );
 
-  await button("Yatır").click();
-  if ((fromTr(numbers(await text()).wallet) ?? 0) < 50) await panel.locator('input[inputmode="decimal"]').first().fill("10");
-  if ((await button("1 · Onaylandı").count()) === 0) {
-    await step("approve (deposit)", () => button("1 · Tutarı onayla").click(), async () => (await button("1 · Onaylandı").count()) > 0);
+  await button("Deposit").click();
+  if ((toNumber(numbers(await text()).wallet) ?? 0) < 50) await panel.locator('input[inputmode="decimal"]').first().fill("10");
+  if ((await button("1 · Approved").count()) === 0) {
+    await step("approve (deposit)", () => button("1 · Approve amount").click(), async () => (await button("1 · Approved").count()) > 0);
   }
-  await step("deposit", () => button("2 · Yatır").click(), (t) => t.includes("Yatır: Tamamlandı."));
+  await step("deposit", () => button("2 · Deposit").click(), (t) => t.includes("Deposit: Done."));
 
   await step(
     "withdraw 50%",
     async () => {
-      await button("Çek").click();
-      await panel.getByRole("button", { name: /^%\s?50$/ }).click();
-      await panel.getByRole("button", { name: /^%\s?50 çek$/ }).click();
+      await button("Withdraw").click();
+      await panel.getByRole("button", { name: /^50%$/ }).click();
+      await panel.getByRole("button", { name: /^Withdraw 50%$/ }).click();
     },
-    (t) => /Çek \(%\s?50\): Tamamlandı\./.test(t),
+    (t) => /Withdraw \(50%\): Done\./.test(t),
   );
 
   await step(
     "withdraw in kind 100% (close)",
     async () => {
-      await button("Varlık olarak çek").click();
-      await panel.getByRole("button", { name: /^%\s?100$/ }).click();
-      await panel.getByRole("button", { name: /^%\s?100 varlık olarak çek$/ }).click();
+      await button("Withdraw in kind").click();
+      await panel.getByRole("button", { name: /^100%$/ }).click();
+      await panel.getByRole("button", { name: /^Withdraw 100% in kind$/ }).click();
     },
-    () => heading("Pozisyon aç"),
+    () => heading("Open a position"),
   );
 } catch (e) {
   failure = String(e?.message ?? e).slice(0, 600);
