@@ -82,3 +82,8 @@ Monadscan). `31337.json` is written by local runs and is git-ignored. To deploy 
 keys in `.env`, then from `contracts/` run
 `forge script script/Deploy.s.sol --rpc-url <url> --broadcast --gas-estimate-multiplier 110`,
 then `scripts/verify-testnet.sh` and `pnpm abi:sync` if an interface changed.
+
+The web app is on Vercel (project `vestroia`, https://vestroia.vercel.app). It is deployed by
+hand from the `web/` folder, which builds on its own: `cd web && vercel deploy --prod`. There is
+no Git integration, so a push does not deploy. After a redeployment of the contracts or a new
+backtest, run `pnpm --filter @vestroia/web sync` first.

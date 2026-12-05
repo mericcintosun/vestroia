@@ -2,6 +2,8 @@
 
 ![Vestroia: taban çizgisinin üstünde duran üç sütun](brand/banner.jpg)
 
+**Canlı arayüz:** [vestroia.vercel.app](https://vestroia.vercel.app) (Monad test ağı; tUSD ve tMON değeri olmayan test token'larıdır)
+
 **Paranın ne kadarını korumak istediğini seç; gerisini sözleşme yönetsin.** Vestroia, Monad
 üzerinde çalışan, saklama yapmayan bir anapara koruma kasasıdır. Dolar yatırırsın, bir taban
 (örneğin yatırdığının %90'ı) ve bir çarpan seçersin. Sözleşme, fiyat düşerken riskli varlığı satar,
