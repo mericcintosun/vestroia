@@ -14,7 +14,7 @@
     "test:contracts": "cd contracts && forge test",
     "test:ts": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",
-    "check": "cd contracts && forge fmt --check && forge lint && cd .. && pnpm typecheck && pnpm test",
+    "check": "cd contracts && forge fmt --check && forge build && forge lint && cd .. && pnpm typecheck && pnpm test",
     "abi:sync": "pnpm --filter @vestroia/core abi:sync",
     "doctor": "node services/ops/src/doctor.ts",
     "keeper": "node services/keeper/src/main.ts",
