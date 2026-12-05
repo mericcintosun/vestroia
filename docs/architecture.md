@@ -212,7 +212,9 @@ All are plain Node.js 24 processes (TypeScript, viem) configured by environment 
   nothing polls for receipts. A lost answer is handled by re-submitting the same signed bytes.
 - **Public RPC endpoints allow 20 requests per second.** Each service uses its own endpoint, reads
   are aggregated through Multicall3, and fee data and the position count are cached for a few
-  seconds.
+  seconds. The web app reads through the watcher's endpoint and never through one a service sends
+  transactions with, because a browser on the machine that runs a replay counts against the same
+  limit.
 - **viem caches the block number for four seconds by default**, which is thirteen Monad blocks.
   Every client is created with that cache off.
 

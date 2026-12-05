@@ -161,6 +161,7 @@ Found by the project's own fuzz, invariant, limit and attack suites and by code 
 | The watcher counted every failed read silently | It reports the last error and exits non-zero when it measured nothing |
 | The keeper and the replayer took their gas limit from one estimate; when another trade landed first the call took a costlier path and ran out of gas (1 of 17 keeper transactions and 3 of 54 swaps in one run), and a lost price update doubled the next price step | Gas limit floors measured on testnet for `rebalanceMany` and for the swap, and the replayer tries a failed price update a second time. The two runs after the change: 32 keeper transactions and 121 swaps, none failed |
 | At 480x the last leg of the crash falls faster than the execution guard lets the vault sell, and a 6x position ended 0.6% under its floor | Measured per block and documented as a limit; the demo's default positions are 2x, 3x and 4x, which kept their floors in every run |
+| The web app's default read endpoint was the one the replayer sends through, so a browser on the machine running a replay counted against the replayer's rate limit. In one replay (blocks 85500969 to 85501203) that endpoint refused one send with HTTP 429; the tick's second attempt went through 1.1 s later, and the run played 60 of the scenario's 61 ticks with every position above its floor | The web app's default read endpoint is now the watcher's, which sends no transactions. Not established: whether the page was what exhausted the limit in that run |
 
 ## Not done
 

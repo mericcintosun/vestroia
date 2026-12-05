@@ -51,8 +51,10 @@ parameter properties).
   trades (`KEEPER_MIN_GAS_*`, `REPLAY_MIN_SWAP_GAS`): an estimate describes one state, and a
   transaction that runs out of gas still pays its whole limit. A receipt's `gasUsed` equals the limit, so measure gas with
   `eth_estimateGas`, not from receipts.
-- **Public RPC endpoints allow 20 requests per second.** Each service gets its own endpoint in
-  `demo-testnet.sh`; the ops tools aggregate reads through Multicall3; transactions are sent with
+- **Public RPC endpoints allow 20 requests per second, and the requests of one machine add up.**
+  Each service gets its own endpoint in `demo-testnet.sh`, and the web app reads through the
+  watcher's (`web/src/lib/chain.ts`), never through one a service sends transactions with; the ops
+  tools aggregate reads through Multicall3; transactions are sent with
   `eth_sendRawTransactionSync`, so there is no receipt polling.
 - **viem caches the block number for four seconds by default.** `createReadClient` turns the
   cache off; do not create clients any other way.

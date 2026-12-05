@@ -36,7 +36,10 @@ FLOOR_BPS="${FLOOR_BPS:-9000}"
 TAIL_SECONDS="${TAIL_SECONDS:-6}"
 LABEL="${LABEL:-testnet-keeper-$KEEPER}"
 
-# Each public endpoint allows 20 requests per second, so every service gets its own.
+# Each public endpoint allows 20 requests per second (Ankr's 300 per 10 seconds) and the requests
+# of one machine add up, so every service gets its own. The web app reads through the watcher's
+# (web/src/lib/chain.ts): a browser open on this machine must not share an endpoint with a service
+# that sends transactions.
 KEEPER_RPC_URL="${KEEPER_RPC_URL:-https://testnet-rpc.monad.xyz}"
 KEEPER_WS_URL="${KEEPER_WS_URL:-wss://testnet-rpc.monad.xyz}"
 REPLAYER_RPC_URL="${REPLAYER_RPC_URL:-https://rpc-testnet.monadinfra.com}"
