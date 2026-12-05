@@ -6,12 +6,17 @@
 #
 #   scripts/demo-testnet.sh                    # keeper on, 2x/4x/6x, the 8 hour crash at 480x
 #   KEEPER=off scripts/demo-testnet.sh         # the same market with nobody rebalancing
+#   PHASE=prepare scripts/demo-testnet.sh      # only the setup: close, reset the price, open
+#   PHASE=replay scripts/demo-testnet.sh       # only the market move, on the positions that are open
+#
+# The two phases exist for a live presentation: prepare before going on stage (about a minute),
+# then start the replay when the audience is watching.
 #
 # Nothing is deployed here: the script uses contracts/deployments/10143.json and the keys in
 # .env (OPERATOR, KEEPER, and USER, USER2, USER3... one per multiplier). Every transaction
 # costs test MON; `node services/ops/src/doctor.ts` shows what each key can still afford.
-# Settings (environment): SCENARIO, SPEED, TICK_MS, KEEPER (on|off), MULTIPLIERS, AMOUNT,
-# FLOOR_BPS, LABEL, TAIL_SECONDS, and one RPC endpoint per service (below).
+# Settings (environment): PHASE (all|prepare|replay), SCENARIO, SPEED, TICK_MS, KEEPER (on|off),
+# MULTIPLIERS, AMOUNT, FLOOR_BPS, LABEL, TAIL_SECONDS, and one RPC endpoint per service (below).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -21,6 +26,8 @@ SCENARIO="${SCENARIO:-analysis/scenarios/unlock-crash-8h.json}"
 SPEED="${SPEED:-480}"
 TICK_MS="${TICK_MS:-1000}"
 KEEPER="${KEEPER:-on}"
+PHASE="${PHASE:-all}"
+case "$PHASE" in all | prepare | replay) ;; *) echo "PHASE must be all, prepare or replay" >&2; exit 2 ;; esac
 MULTIPLIERS="${MULTIPLIERS:-2 4 6}"
 AMOUNT="${AMOUNT:-100}"
 FLOOR_BPS="${FLOOR_BPS:-9000}"
@@ -46,27 +53,33 @@ trap cleanup EXIT
 step() { printf '\n== %s\n' "$1"; }
 key_env() { if [ "$1" -eq 1 ]; then echo USER_PRIVATE_KEY; else echo "USER${1}_PRIVATE_KEY"; fi; }
 
-step "doctor"
-node services/ops/src/doctor.ts > logs/doctor-testnet.out 2>&1 || { cat logs/doctor-testnet.out >&2; exit 1; }
-tail -1 logs/doctor-testnet.out
+if [ "$PHASE" != "replay" ]; then
+  step "doctor"
+  node services/ops/src/doctor.ts > logs/doctor-testnet.out 2>&1 || { cat logs/doctor-testnet.out >&2; exit 1; }
+  tail -1 logs/doctor-testnet.out
 
-step "positions left from an earlier run are closed"
-index=1
-for _ in $MULTIPLIERS; do
-  node services/ops/src/close.ts --key-env "$(key_env "$index")" > "logs/close-$index.out" 2>&1 || { tail -5 "logs/close-$index.out" >&2; exit 1; }
-  index=$((index + 1))
-done
+  step "positions left from an earlier run are closed"
+  index=1
+  for _ in $MULTIPLIERS; do
+    node services/ops/src/close.ts --key-env "$(key_env "$index")" > "logs/close-$index.out" 2>&1 || { tail -5 "logs/close-$index.out" >&2; exit 1; }
+    index=$((index + 1))
+  done
 
-step "market: pool to the scenario's first price"
-RPC_URL="$REPLAYER_RPC_URL" node services/replayer/src/main.ts --scenario "$SCENARIO" --reset-only > logs/replayer-reset.out 2>&1 || { tail -5 logs/replayer-reset.out >&2; exit 1; }
+  step "market: pool to the scenario's first price"
+  RPC_URL="$REPLAYER_RPC_URL" node services/replayer/src/main.ts --scenario "$SCENARIO" --reset-only > logs/replayer-reset.out 2>&1 || { tail -5 logs/replayer-reset.out >&2; exit 1; }
 
-step "positions: $AMOUNT each, floor $FLOOR_BPS bps, multipliers $MULTIPLIERS"
-index=1
-for multiplier in $MULTIPLIERS; do
-  node services/ops/src/open.ts --amount "$AMOUNT" --floor-bps "$FLOOR_BPS" --multiplier "$multiplier" --key-env "$(key_env "$index")" > "logs/open-$index.out" 2>&1 || { tail -5 "logs/open-$index.out" >&2; exit 1; }
-  index=$((index + 1))
-done
-echo "$((index - 1)) positions open"
+  step "positions: $AMOUNT each, floor $FLOOR_BPS bps, multipliers $MULTIPLIERS"
+  index=1
+  for multiplier in $MULTIPLIERS; do
+    node services/ops/src/open.ts --amount "$AMOUNT" --floor-bps "$FLOOR_BPS" --multiplier "$multiplier" --key-env "$(key_env "$index")" > "logs/open-$index.out" 2>&1 || { tail -5 "logs/open-$index.out" >&2; exit 1; }
+    index=$((index + 1))
+  done
+  echo "$((index - 1)) positions open"
+fi
+if [ "$PHASE" = "prepare" ]; then
+  printf '\nready: start the market move with PHASE=replay %s\n' "$0"
+  exit 0
+fi
 
 rm -f "logs/keeper-$CHAIN_ID.jsonl" "logs/replayer-$CHAIN_ID.jsonl"
 if [ "$KEEPER" = "on" ]; then
