@@ -4,8 +4,10 @@
 # multiplier -> replay the recorded prices with the keeper on (or off) -> report every position
 # against its floor.
 #
-#   scripts/demo-testnet.sh                    # keeper on, 2x/4x/6x, the 8 hour crash at 480x
+#   scripts/demo-testnet.sh                    # keeper on, 2x/3x/4x, the 8 hour crash at 480x
 #   KEEPER=off scripts/demo-testnet.sh         # the same market with nobody rebalancing
+#   MULTIPLIERS="2 4 6" scripts/demo-testnet.sh  # with the highest multiplier: at this speed the
+#                                              # last leg of the crash exceeds the 6x bound
 #   PHASE=prepare scripts/demo-testnet.sh      # only the setup: close, reset the price, open
 #   PHASE=replay scripts/demo-testnet.sh       # only the market move, on the positions that are open
 #
@@ -28,7 +30,7 @@ TICK_MS="${TICK_MS:-1000}"
 KEEPER="${KEEPER:-on}"
 PHASE="${PHASE:-all}"
 case "$PHASE" in all | prepare | replay) ;; *) echo "PHASE must be all, prepare or replay" >&2; exit 2 ;; esac
-MULTIPLIERS="${MULTIPLIERS:-2 4 6}"
+MULTIPLIERS="${MULTIPLIERS:-2 3 4}"
 AMOUNT="${AMOUNT:-100}"
 FLOOR_BPS="${FLOOR_BPS:-9000}"
 TAIL_SECONDS="${TAIL_SECONDS:-6}"

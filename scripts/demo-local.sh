@@ -3,8 +3,9 @@
 # deploy -> set the pool to the scenario's first price -> open one position per multiplier ->
 # replay the recorded prices with the keeper on (or off) -> report every position against its floor.
 #
-#   scripts/demo-local.sh                      # keeper on, 2x/4x/6x, the 8 hour unlock crash at 480x
+#   scripts/demo-local.sh                      # keeper on, 2x/3x/4x, the 8 hour unlock crash at 480x
 #   KEEPER=off scripts/demo-local.sh           # the same market with nobody rebalancing
+#   MULTIPLIERS="2 4 6" scripts/demo-local.sh  # with the highest multiplier the vault allows
 #   SPEED=120 MULTIPLIERS="3 4 5" scripts/demo-local.sh
 #
 # Settings (environment): SCENARIO, SPEED, TICK_MS, BLOCK_TIME, KEEPER (on|off), MULTIPLIERS,
@@ -21,7 +22,7 @@ SPEED="${SPEED:-480}"
 TICK_MS="${TICK_MS:-1000}"
 BLOCK_TIME="${BLOCK_TIME:-0.3}"
 KEEPER="${KEEPER:-on}"
-MULTIPLIERS="${MULTIPLIERS:-2 4 6}"
+MULTIPLIERS="${MULTIPLIERS:-2 3 4}"
 AMOUNT="${AMOUNT:-100}"
 FLOOR_BPS="${FLOOR_BPS:-9000}"
 PORT="${PORT:-8545}"
