@@ -1,5 +1,6 @@
-// Bigint mirror of the rebalance rule in docs/architecture.md, for logging and tests. The
-// contract is authoritative: nothing here is used to build a transaction.
+// Bigint mirror of contracts/src/libraries/CppiMath.sol, for display, logging and tests. The
+// contract is authoritative: nothing here is used to build a transaction. The test suite checks
+// this file against the same known answers as contracts/test/unit/CppiMath.t.sol.
 
 export const WAD = 10n ** 18n;
 
@@ -44,24 +45,35 @@ export function targetExposure(position: CppiPosition, market: CppiMarket): bigi
   return target < total ? target : total;
 }
 
+/** Smallest risk amount worth at least `safeAmount` (the contract's CppiMath.toRiskUp). */
+function toRiskUp(safeAmount: bigint, market: CppiMarket): bigint {
+  const numerator = safeAmount * market.priceScale;
+  return (numerator + market.priceWad - 1n) / market.priceWad;
+}
+
+/**
+ * The trade CppiMath.plan() decides in the contract, step for step.
+ * A trade is due when the exposure is at least `rebalanceBandBps` OF THE TARGET away from the
+ * target. With the cushion gone the target is zero and everything is sold. Sales round the risk
+ * amount up; purchases never spend more than the safe balance.
+ */
 export function plan(position: CppiPosition, market: CppiMarket): CppiPlan {
   const current = exposure(position, market);
   const target = targetExposure(position, market);
-  const total = value(position, market);
   const none: CppiPlan = { action: "None", amountIn: 0n };
 
-  const cushionGone = target === 0n && current > 0n;
-  const gap = current > target ? current - target : target - current;
-  const outsideBand = total > 0n && gap * 10_000n >= market.rebalanceBandBps * total;
-  if (!cushionGone && !outsideBand) return none;
-
   if (current > target) {
-    // Selling everything is exact; a partial sale converts the excess value back to risk units.
-    const riskToSell = target === 0n ? position.riskBalance : ((current - target) * market.priceScale) / market.priceWad;
-    const amountIn = riskToSell < position.riskBalance ? riskToSell : position.riskBalance;
-    return { action: "SellRisk", amountIn };
+    if (target === 0n) return { action: "SellRisk", amountIn: position.riskBalance };
+    const excess = current - target;
+    if (excess * 10_000n < market.rebalanceBandBps * target) return none;
+    const riskToSell = toRiskUp(excess, market);
+    return { action: "SellRisk", amountIn: riskToSell < position.riskBalance ? riskToSell : position.riskBalance };
   }
-  const wanted = target - current;
-  const amountIn = wanted < position.safeBalance ? wanted : position.safeBalance;
-  return amountIn === 0n ? none : { action: "BuyRisk", amountIn };
+  if (target > current) {
+    const shortfall = target - current;
+    if (shortfall * 10_000n < market.rebalanceBandBps * target) return none;
+    const spend = shortfall < position.safeBalance ? shortfall : position.safeBalance;
+    return spend === 0n ? none : { action: "BuyRisk", amountIn: spend };
+  }
+  return none;
 }

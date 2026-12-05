@@ -3,68 +3,81 @@ import { test } from "node:test";
 import { cushion, exposure, plan, targetExposure, value } from "../src/math/cppi.ts";
 import type { CppiMarket, CppiPosition } from "../src/math/cppi.ts";
 
-// 18/6 decimals: scale 1e30. Price 2 safe per risk token. Safe amounts in 1e6 units, risk in 1e18.
-const market: CppiMarket = { priceWad: 2n * 10n ** 18n, priceScale: 10n ** 30n, rebalanceBandBps: 150n };
-const safe = (n: bigint) => n * 10n ** 6n;
-const risk = (n: bigint) => n * 10n ** 18n;
+// The same known answers as contracts/test/unit/CppiMath.t.sol: an 18-decimal risk asset, a
+// 6-decimal safe asset (price scale 1e30), price 0.02, floor 90, multiplier 4x, band 5% of target.
+const USD = 10n ** 6n;
+const RISK = 10n ** 18n;
 const WAD = 10n ** 18n;
+const P = 2n * 10n ** 16n;
 
-function position(safeWhole: bigint, riskWhole: bigint, floorWhole: bigint, multiplier: bigint): CppiPosition {
-  return { safeBalance: safe(safeWhole), riskBalance: risk(riskWhole), floor: safe(floorWhole), multiplierWad: multiplier * WAD };
+const at = (priceWad: bigint): CppiMarket => ({ priceWad, priceScale: 10n ** 30n, rebalanceBandBps: 500n });
+const market = at(P);
+
+function position(safeBalance: bigint, riskBalance: bigint, floor = 90n * USD, multiplierWad = 4n * WAD): CppiPosition {
+  return { safeBalance, riskBalance, floor, multiplierWad };
 }
 
 test("value, exposure, cushion and target for a mixed position", () => {
-  const p = position(60n, 20n, 90n, 4n); // exposure 40, value 100
-  assert.equal(exposure(p, market), safe(40n));
-  assert.equal(value(p, market), safe(100n));
-  assert.equal(cushion(p, market), safe(10n));
-  assert.equal(targetExposure(p, market), safe(40n));
+  const p = position(60n * USD, 2000n * RISK);
+  assert.equal(exposure(p, market), 40n * USD);
+  assert.equal(value(p, market), 100n * USD);
+  assert.equal(cushion(p, market), 10n * USD);
+  assert.equal(targetExposure(p, market), 40n * USD);
 });
 
-test("floor 90, 4x, value 100, all in safe: buy risk worth 40", () => {
-  assert.deepEqual(plan(position(100n, 0n, 90n, 4n), market), { action: "BuyRisk", amountIn: safe(40n) });
+test("target is the multiplier times the cushion, capped at the value, zero below the floor", () => {
+  assert.equal(targetExposure(position(100n * USD, 0n, 90n * USD, 25n * 10n ** 17n), market), 25n * USD);
+  assert.equal(targetExposure(position(140n * USD, 0n), market), 140n * USD);
+  assert.equal(targetExposure(position(88n * USD, 0n), market), 0n);
 });
 
-test("position exactly at target is inside the band", () => {
-  assert.deepEqual(plan(position(60n, 20n, 90n, 4n), market), { action: "None", amountIn: 0n });
+test("buys from an all-safe position", () => {
+  assert.deepEqual(plan(position(100n * USD, 0n), market), { action: "BuyRisk", amountIn: 40n * USD });
 });
 
-test("small drift stays inside the band, a larger one triggers", () => {
-  // target 40, exposure 40.5 of value 100.5: gap 0.5 -> 0.5% of value, below the 1.5% band.
-  const inside: CppiPosition = { ...position(60n, 0n, 90n, 4n), riskBalance: risk(20n) + 250_000_000_000_000_000n };
-  assert.equal(plan(inside, market).action, "None");
-  // exposure 42 of value 102 with target 48 -> gap 6 -> 5.9% of value.
-  assert.equal(plan(position(60n, 21n, 90n, 4n), market).action, "BuyRisk");
+test("sells the excess, rounded up in risk units", () => {
+  // Price 0.018: value 96, exposure 36, target 24.
+  assert.deepEqual(plan(position(60n * USD, 2000n * RISK), at(18n * 10n ** 15n)), {
+    action: "SellRisk",
+    amountIn: 666_666_666_666_666_666_667n,
+  });
 });
 
-test("cushion gone with exposure sells all risk", () => {
-  // value 90 = floor: cushion 0, target 0, holds 10 risk (20 value).
-  assert.deepEqual(plan(position(70n, 10n, 90n, 4n), market), { action: "SellRisk", amountIn: risk(10n) });
-  // below the floor behaves the same
-  assert.deepEqual(plan(position(50n, 10n, 90n, 4n), market), { action: "SellRisk", amountIn: risk(10n) });
+test("holds inside the band", () => {
+  assert.deepEqual(plan(position(60n * USD, 2000n * RISK), at(201n * 10n ** 14n)), { action: "None", amountIn: 0n });
 });
 
-test("cushion gone without exposure does nothing", () => {
-  assert.deepEqual(plan(position(90n, 0n, 90n, 4n), market), { action: "None", amountIn: 0n });
+test("trades exactly at the band and holds just inside it", () => {
+  // Value 100, target 40, exposure 38: the shortfall is exactly 5% of the target.
+  assert.deepEqual(plan(position(62n * USD, 1900n * RISK), market), { action: "BuyRisk", amountIn: 2n * USD });
+  assert.deepEqual(plan(position(62n * USD - 2n, 1900n * RISK + 10n ** 14n), market), { action: "None", amountIn: 0n });
 });
 
-test("exposure above target sells the excess, converted to risk units", () => {
-  // value 100, cushion 10, target 40, exposure 60 (30 risk) -> sell worth 20 = 10 risk.
-  assert.deepEqual(plan(position(40n, 30n, 90n, 4n), market), { action: "SellRisk", amountIn: risk(10n) });
+test("the band is relative to the target, not to the value", () => {
+  // Value 90.5, target 2, exposure 2.2: 0.2% of the value but 10% of the target.
+  const p = position(88_300_000n, 110n * RISK);
+  assert.equal(value(p, market), 90_500_000n);
+  assert.equal(targetExposure(p, market), 2n * USD);
+  assert.deepEqual(plan(p, market), { action: "SellRisk", amountIn: 10n * RISK });
 });
 
-test("target is capped at 100% of value", () => {
-  const p = position(100n, 0n, 50n, 4n); // 4 * 50 = 200 > value 100
-  assert.equal(targetExposure(p, market), safe(100n));
-  assert.deepEqual(plan(p, market), { action: "BuyRisk", amountIn: safe(100n) });
+test("sells everything when the cushion is gone", () => {
+  assert.deepEqual(plan(position(89n * USD, 5n * RISK), market), { action: "SellRisk", amountIn: 5n * RISK });
 });
 
-test("buy is limited by the safe balance", () => {
-  // target 100 (capped), exposure 60 -> want 40 more but the position only has 40 safe: fine; shrink safe to 10.
-  const p = position(10n, 30n, 50n, 6n); // value 70, cushion 20, target min(120, 70) = 70, exposure 60
-  assert.deepEqual(plan(p, market), { action: "BuyRisk", amountIn: safe(10n) });
+test("holds below the floor with no exposure", () => {
+  assert.deepEqual(plan(position(88n * USD, 0n), market), { action: "None", amountIn: 0n });
 });
 
-test("empty position does nothing", () => {
-  assert.deepEqual(plan(position(0n, 0n, 0n, 4n), market), { action: "None", amountIn: 0n });
+test("spends at most the safe balance", () => {
+  // Price doubled: value 140 and the cap makes the target the whole value.
+  assert.deepEqual(plan(position(60n * USD, 2000n * RISK), at(4n * 10n ** 16n)), { action: "BuyRisk", amountIn: 60n * USD });
+});
+
+test("holds when fully invested and capped", () => {
+  assert.deepEqual(plan(position(0n, 3500n * RISK), at(4n * 10n ** 16n)), { action: "None", amountIn: 0n });
+});
+
+test("an empty position does nothing", () => {
+  assert.deepEqual(plan(position(0n, 0n, 0n), market), { action: "None", amountIn: 0n });
 });
