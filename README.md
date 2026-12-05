@@ -25,6 +25,11 @@
   <a href="#where-to-look">Where to look</a>
 </p>
 
+<p align="center">
+  <a href="docs/assets/vestroia-demo.mp4"><b>▶ Watch the two-minute demo</b></a><br>
+  <sub>Recorded on the deployed page during a replay on Monad testnet. Script and the measured run: <a href="docs/DEMO.md">docs/DEMO.md</a></sub>
+</p>
+
 Built in one day at Monad Blitz Antalya (2026-12-05). Deployed and verified on Monad testnet; the
 tokens (tUSD and tMON) are valueless test tokens.
 
@@ -54,6 +59,10 @@ accepts). A larger gap breaches it, and the contract reports that with a `FloorB
 [Limits](#limits).
 
 ## Screenshots
+
+<p align="center">
+  <img src="docs/assets/demo-try.gif" alt="Dragging the price down in the Try it chart: holding falls, the vault position bends and stays above the floor line" width="800">
+</p>
 
 <p align="center">
   <img src="docs/assets/screenshot-hero.png" alt="The page's hero: Put a floor under your crypto" width="900">
@@ -399,3 +408,4 @@ what was done about each are listed in [docs/STATUS.md](docs/STATUS.md#review-fi
 | [docs/WALLET.md](docs/WALLET.md) | Accounts, roles and how keys are handled |
 | [docs/PITCH.md](docs/PITCH.md) | The three-minute talk and Q&A preparation (English) |
 | [docs/PITCH.tr.md](docs/PITCH.tr.md) | The same talk in Turkish |
+| [docs/DEMO.md](docs/DEMO.md) | The demo video's script and the run it shows |
