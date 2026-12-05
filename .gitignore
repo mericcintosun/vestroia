@@ -1,0 +1,33 @@
+# secrets and local config
+.env
+.env.*
+!.env.example
+*.keystore
+keystore/
+
+# private notes (not part of the project)
+monad-doc.md
+
+# dependencies
+node_modules/
+contracts/lib/
+
+# build output
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+dist/
+.next/
+*.tsbuildinfo
+
+# raw exchange downloads (re-created by `pnpm --filter analysis fetch`; the merged files are committed)
+analysis/data/raw/
+
+# runtime output
+logs/
+*.log
+.pids/
+
+# OS / editor
+.DS_Store
+.idea/

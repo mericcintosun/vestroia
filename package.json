@@ -1,0 +1,18 @@
+{
+  "name": "vestroia",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Non-custodial principal-protection vault on Monad",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@10.20.0",
+  "scripts": {
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "abi:sync": "pnpm --filter @vestroia/core abi:sync",
+    "keeper": "node services/keeper/src/main.ts",
+    "replayer": "node services/replayer/src/main.ts"
+  }
+}

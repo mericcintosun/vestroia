@@ -1,0 +1,6 @@
+{
+    "wake.compiler.solc.remappings": [
+        "@openzeppelin/contracts/=contracts/lib/openzeppelin-contracts/contracts/",
+        "forge-std/=contracts/lib/forge-std/src/"
+    ]
+}
