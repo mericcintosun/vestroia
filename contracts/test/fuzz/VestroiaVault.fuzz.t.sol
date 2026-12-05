@@ -315,8 +315,11 @@ contract VestroiaVaultFuzzTest is VaultFixture {
     // lockGains
     // =============================================================================================
 
-    /// @notice lockGains() never lowers the floor: it sets max(floor, floorBps * value at the TWAP)
-    ///         whatever the price, the spot gap and the rebalances in between.
+    /// @notice lockGains() never lowers the floor. When floorBps of the value is above the floor, it
+    ///         settles the floor on what its trade left: max(previous, min(value - exposure /
+    ///         multiplier, floorBps * value)), so a moved floor is at most the value and the
+    ///         position is not over-exposed at it, whatever the price, the spot gap and the
+    ///         rebalances in between.
     function testFuzz_LockGains_NeverLowersTheFloor(uint256 floorBps, uint256 multiplierWad, uint256 seed) public {
         floorBps = _bound(floorBps, MIN_FLOOR_BPS, MAX_FLOOR_BPS);
         multiplierWad = _bound(multiplierWad, MIN_MULTIPLIER, MAX_MULTIPLIER);
@@ -338,9 +341,56 @@ contract VestroiaVaultFuzzTest is VaultFixture {
             uint256 returned = vault.lockGains();
             uint256 stored = vault.positionOf(alice).floor;
             assertGe(stored, before, "floor lowered");
-            assertEq(stored, Math.max(before, candidate), "floor is max(previous, floorBps * value)");
+            assertEq(stored, _settledFloor(alice, before, candidate), "floor settled on the position after the trade");
             assertEq(returned, stored, "returned floor");
+            _assertLockGainsProperties(alice, before);
         }
+    }
+
+    /// @notice After lockGains, at any fee the vault accepts (0 to 1.9%), any floor and multiplier
+    ///         it allows and after any path of rallies and falls with a keeper rebalance at each
+    ///         step: the floor did not go down; if it moved, the value is at or above it and the
+    ///         exposure is at most the target at it; and a position that started at or above its
+    ///         floor, inside its band, ends at or above its floor up to dust.
+    /// @dev The last property, when the floor did not move: the trade lockGains makes sells at most
+    ///      the exposure, which inside the band is below (1 + band) * multiplier * cushion <= 6.3
+    ///      cushions, at a cost below 1.9%, so it costs less than 0.12 of the cushion. The market
+    ///      floors its output twice and the vault floors its valuation once: DUST_ONCE units.
+    function testFuzz_LockGains_SettlesTheFloorAfterTheCostOfItsTrade(
+        uint256 feeBps,
+        uint256 floorBps,
+        uint256 multiplierWad,
+        uint256 seed
+    ) public {
+        feeBps = _bound(feeBps, 0, 190);
+        floorBps = _bound(floorBps, MIN_FLOOR_BPS, MAX_FLOOR_BPS);
+        multiplierWad = _bound(multiplierWad, MIN_MULTIPLIER, MAX_MULTIPLIER);
+        market.setFeeBps(feeBps);
+        _openWith(alice, 1000 * USD, floorBps, multiplierWad);
+
+        uint256 price = P0;
+        uint256 steps = seed % 8;
+        for (uint256 step; step < steps; ++step) {
+            uint256 rand = uint256(keccak256(abi.encode(seed, step)));
+            // Falls of up to 15% and rises of up to 100%, each followed by a keeper rebalance.
+            price = rand % 2 == 0
+                ? price - Math.mulDiv(price, _bound(rand >> 8, 0, 0.15e18), WAD)
+                : price + Math.mulDiv(price, _bound(rand >> 8, 0, 1e18), WAD);
+            market.setPrice(price);
+            vault.rebalance(alice);
+        }
+
+        uint256 previous = vault.positionOf(alice).floor;
+        uint256 valueBefore = _value(alice);
+        bool premise = valueBefore >= previous && vault.statusOf(alice).action == IVestroiaVault.Action.None;
+        uint256 candidate = valueBefore * floorBps / BPS;
+
+        vm.prank(alice);
+        uint256 floor = vault.lockGains();
+        assertEq(floor, vault.positionOf(alice).floor, "returned floor");
+        assertEq(floor, _settledFloor(alice, previous, candidate), "settled floor");
+        _assertLockGainsProperties(alice, previous);
+        if (premise) assertGe(_value(alice) + DUST_ONCE, floor, "a position inside its band ends below its floor");
     }
 
     // =============================================================================================
@@ -383,6 +433,11 @@ contract VestroiaVaultFuzzTest is VaultFixture {
         uint256 minOut = atTwap * (BPS - MAX_DEVIATION_BPS) / BPS;
         uint256 quote = market.quoteExactIn(selling ? address(risk) : address(safe), s.amountIn);
         bool due = quote != 0 && quote >= minOut;
+        // The scripted market fills at one rate whatever the size, so a part of the trade meets the
+        // bound exactly when the whole does, up to the rounding of the smaller amounts.
+        (uint256 fill, uint256 fillMinOut, IVestroiaVault.DeferReason reason) = _expectedFill(s);
+        if (due) assertEq(fill, s.amountIn, "a trade that fits whole is filled whole");
+        due = fill != 0;
         assertEq(vault.needsRebalance(alice), due, "needsRebalance agrees with the bound");
 
         // Execution rate against the TWAP, in units of 1e-8: spot (1 - fee) / twap for a sale,
@@ -397,10 +452,7 @@ contract VestroiaVaultFuzzTest is VaultFixture {
         uint256[4] memory balancesBefore = _balances();
         if (!due) {
             vm.expectEmit(address(vault));
-            emit IVestroiaVault.RebalanceDeferred(
-                alice,
-                quote == 0 ? IVestroiaVault.DeferReason.ZeroOutput : IVestroiaVault.DeferReason.ExecutionBelowTwapBound
-            );
+            emit IVestroiaVault.RebalanceDeferred(alice, reason);
             assertFalse(vault.rebalance(alice), "deferred rebalance reported a trade");
             assertEq(keccak256(abi.encode(vault.positionOf(alice))), keccak256(abi.encode(before)), "position changed");
             uint256[4] memory balancesAfter = _balances();
@@ -408,12 +460,16 @@ contract VestroiaVaultFuzzTest is VaultFixture {
                 assertEq(balancesAfter[i], balancesBefore[i], "a balance changed on deferral");
             }
         } else {
+            quote = market.quoteExactIn(selling ? address(risk) : address(safe), fill);
             assertTrue(vault.rebalance(alice), "executable rebalance did not trade");
             IVestroiaVault.Position memory afterwards = vault.positionOf(alice);
             uint256 received =
                 selling ? afterwards.safeBalance - before.safeBalance : afterwards.riskBalance - before.riskBalance;
+            uint256 spent =
+                selling ? before.riskBalance - afterwards.riskBalance : before.safeBalance - afterwards.safeBalance;
+            assertEq(spent, fill, "traded the expected part");
             assertEq(received, quote, "filled at the quote");
-            assertGe(received, minOut, "filled below the minimum");
+            assertGe(received, fillMinOut, "filled below the minimum");
         }
     }
 
@@ -531,11 +587,13 @@ contract VestroiaVaultFuzzTest is VaultFixture {
     }
 
     function _actLockGains(address account, Expected storage e) private {
+        uint256 previous = e.floor;
         uint256 candidate = _value(account) * e.floorBps / BPS;
         vm.prank(account);
         uint256 floor = vault.lockGains();
-        e.floor = Math.max(e.floor, candidate);
+        e.floor = _settledFloor(account, previous, candidate);
         assertEq(floor, e.floor, "lockGains return");
+        _assertLockGainsProperties(account, previous);
     }
 
     function _assertAccounting(uint256 rand) private view {

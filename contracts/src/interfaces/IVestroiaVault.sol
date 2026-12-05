@@ -45,10 +45,15 @@ interface IVestroiaVault {
         BuyRisk
     }
 
-    /// @notice Why a rebalance that was due did not execute.
+    /// @notice Why a rebalance that was due did not execute. A due trade is deferred only when no
+    ///         part of it fills: the whole amount, then the amount halved up to six times, is
+    ///         tried against the TWAP bound.
     enum DeferReason {
-        ExecutionBelowTwapBound, // market quote is worse than the TWAP bound (manipulation or fast move)
-        ZeroOutput // trade is too small to produce any output
+        // No part's quote meets the TWAP bound: manipulation, a fast move, a trade too large for the
+        // market, or a TWAP of zero.
+        ExecutionBelowTwapBound,
+        // The whole trade is too small to produce any output.
+        ZeroOutput
     }
 
     /// @notice A position valued at the TWAP, plus the trade rebalance() would make.
@@ -61,7 +66,8 @@ interface IVestroiaVault {
         uint256 targetExposure; // min(multiplier * cushion, value)
         Action action; // trade direction rebalance() would take now (None = inside the band)
         uint256 amountIn; // amount of the input token that trade would use (0 when None)
-        bool floorBreached; // value < floor: the price gapped by more than 1/multiplier between rebalances
+        // value < floor: the price fell further between two rebalances than the cushion could absorb
+        bool floorBreached;
     }
 
     /// @notice One point of a position's on-chain history, packed into a single storage slot.
@@ -86,12 +92,16 @@ interface IVestroiaVault {
     event GainsLocked(address indexed account, uint256 previousFloor, uint256 floor);
 
     /// @param action Direction of the executed trade (never None).
-    /// @param amountIn Amount of the input token sold (risk asset for SellRisk, safe asset for BuyRisk).
+    /// @param amountIn Amount of the input token sold (risk asset for SellRisk, safe asset for BuyRisk):
+    ///        the planned amount, or the part of it the market filled inside the TWAP bound (the
+    ///        plan halved up to six times). After a partial fill the position stays due.
     /// @param amountOut Amount of the output token received.
     /// @param priceWad TWAP the decision was made at.
     /// @param value Position value after the trade, at `priceWad`, in safe-asset units.
     /// @param exposure Risk-asset value after the trade, at `priceWad`, in safe-asset units.
-    /// @param floor The position's floor.
+    /// @param floor The floor the trade was planned against. During lockGains() that is the
+    ///        candidate floor (floorBps of the value before the trade); GainsLocked carries the
+    ///        floor settled after the trade.
     event Rebalanced(
         address indexed account,
         Action action,
@@ -104,7 +114,8 @@ interface IVestroiaVault {
     );
     event RebalanceDeferred(address indexed account, DeferReason reason);
 
-    /// @notice Emitted by a rebalance that finds the position already below its floor.
+    /// @notice Emitted by every executed trade that finds the position already below its floor (each
+    ///         part of a sale filled over several calls reports it).
     event FloorBreached(address indexed account, uint256 value, uint256 floor);
 
     // --------------------------------------------------------------- errors
@@ -139,14 +150,26 @@ interface IVestroiaVault {
     ///         Works even if the market is unusable.
     function withdrawInKind(uint16 shareBps) external returns (uint256 safeOut, uint256 riskOut);
 
-    /// @notice Raise the caller's floor to `floorBps` of the position's current value, if that is
-    ///         higher than the current floor. Locks in gains; never lowers the floor.
+    /// @notice Raise the caller's floor towards `floorBps` of the position's current value, if that
+    ///         is higher than the current floor, and rebalance against it. Locks in gains.
+    /// @dev The trade is planned against the candidate floor (`floorBps` of the value before it);
+    ///      the floor is then settled on the position the trade left, at the TWAP:
+    ///      `max(previous, min(value - exposure / multiplier, floorBps * value))`. So the floor
+    ///      never goes down; when it moves, the value is at or above it and the exposure is at most
+    ///      `multiplier * (value - floor)` (the position is not over-exposed), whatever part of the
+    ///      sale was filled and whatever it cost. If nothing could be sold the floor may stay where
+    ///      it was. When the candidate is not above the floor this is a plain rebalance.
+    /// @return floor The floor after the call.
     function lockGains() external returns (uint256 floor);
 
     // ---------------------------------------------------------- permissionless
 
     /// @notice Rebalance `account`'s position if it is outside its band. Callable by anyone.
-    /// @return executed True if a trade was made.
+    ///         Trades the whole planned amount if the market fills it inside the TWAP bound, else
+    ///         the largest of the plan halved up to six times that it fills; a position left outside
+    ///         its band by a partial fill stays due, so keepers finish it over the next calls. If no
+    ///         part fills, the trade is deferred (RebalanceDeferred) and nothing changes.
+    /// @return executed True if a trade (whole or partial) was made.
     function rebalance(address account) external returns (bool executed);
 
     /// @notice Rebalance several positions in one transaction. Positions that do not need a trade
@@ -162,8 +185,9 @@ interface IVestroiaVault {
     function statusOf(address account) external view returns (Status memory);
 
     /// @notice True if rebalance(account) would execute a trade right now: the position is outside
-    ///         its band and the market would fill the trade inside the TWAP bound. A position whose
-    ///         rebalance would only be deferred reports false, so keepers do not pay for no-ops.
+    ///         its band and the market would fill the trade, or a part of it (the plan halved up to
+    ///         six times), inside the TWAP bound. A position whose rebalance would only be deferred
+    ///         reports false, so keepers do not pay for no-ops.
     function needsRebalance(address account) external view returns (bool);
 
     /// @notice Number of accounts with an open position.
@@ -173,7 +197,8 @@ interface IVestroiaVault {
     function accountAt(uint256 index) external view returns (address);
 
     /// @notice Keeper helper: the accounts at indexes [start, start + count) for which
-    ///         needsRebalance() is true.
+    ///         needsRebalance() is true, including those that would be filled only in part. The
+    ///         range is clamped to the set, so any `count` is accepted.
     function accountsPending(uint256 start, uint256 count) external view returns (address[] memory);
 
     /// @notice Number of checkpoints kept per position; older ones are overwritten.

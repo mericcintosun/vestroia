@@ -35,6 +35,8 @@ contract VestroiaVault is IVestroiaVault, ReentrancyGuard {
     uint256 private constant MIN_MULTIPLIER_WAD = 1e18;
     uint256 private constant MAX_MULTIPLIER_WAD = 10e18;
     uint256 private constant HISTORY_CAPACITY = 512;
+    /// Smallest part of a planned trade worth trying: the plan halved this many times.
+    uint256 private constant MAX_HALVINGS = 6;
 
     /// @inheritdoc IVestroiaVault
     ISpotMarket public immutable override market;
@@ -195,21 +197,34 @@ contract VestroiaVault is IVestroiaVault, ReentrancyGuard {
     }
 
     /// @inheritdoc IVestroiaVault
+    /// @dev The trade is planned against the candidate floor (`floorBps` of the value before the
+    ///      trade), then the floor is settled on what the trade left: never above the value after
+    ///      its cost, never above the highest floor at which the remaining exposure is within
+    ///      `multiplier * cushion`, never below the previous floor. A multiplier is at least 1x
+    ///      (checked in the constructor), so `exposure / multiplier <= exposure <= value` and the
+    ///      subtraction below cannot underflow.
     function lockGains() external nonReentrant returns (uint256 floor) {
         Position storage position = _existing(msg.sender);
         uint256 priceWad = market.twapPrice(twapWindow);
 
-        uint256 value = uint256(position.safeBalance) + CppiMath.toSafe(position.riskBalance, priceWad, priceScale);
-        uint256 candidate = value * position.floorBps / BPS;
-        floor = position.floor;
-        if (candidate > floor) {
+        uint256 previous = position.floor;
+        uint256 candidate = (uint256(position.safeBalance)
+                + CppiMath.toSafe(position.riskBalance, priceWad, priceScale)) * position.floorBps / BPS;
+        if (candidate > previous) {
+            // A higher floor means a smaller cushion, so the position usually has to de-risk now.
             position.floor = candidate.toUint128();
-            emit GainsLocked(msg.sender, floor, candidate);
-            floor = candidate;
-        }
+            _rebalance(msg.sender, priceWad);
 
-        // A higher floor means a smaller cushion, so the position usually has to de-risk now.
-        _rebalance(msg.sender, priceWad);
+            uint256 exposure = CppiMath.toSafe(position.riskBalance, priceWad, priceScale);
+            uint256 value = uint256(position.safeBalance) + exposure;
+            uint256 supported = value - Math.mulDiv(exposure, CppiMath.WAD, position.multiplierWad, Math.Rounding.Ceil);
+            floor = Math.max(previous, Math.min(supported, value * position.floorBps / BPS));
+            position.floor = floor.toUint128();
+            if (floor > previous) emit GainsLocked(msg.sender, previous, floor);
+        } else {
+            floor = previous;
+            _rebalance(msg.sender, priceWad);
+        }
         _checkpoint(msg.sender, priceWad);
     }
 
@@ -285,7 +300,9 @@ contract VestroiaVault is IVestroiaVault, ReentrancyGuard {
         uint256 total = _accounts.length();
         if (start >= total || count == 0) return new address[](0);
 
-        uint256 end = Math.min(total, start + count);
+        // `start < total` here, so `total - start` cannot underflow and `start + count` is only
+        // formed when it is at most `total`.
+        uint256 end = count > total - start ? total : start + count;
         uint256 priceWad = market.twapPrice(twapWindow);
         pending = new address[](end - start);
         uint256 found;
@@ -320,8 +337,10 @@ contract VestroiaVault is IVestroiaVault, ReentrancyGuard {
     // ------------------------------------------------------------ internals
 
     /// @dev Returns false instead of reverting whenever there is nothing to do, so a batch is never
-    ///      undone by one account. The input balance is debited before the swap and the output is
-    ///      credited from the amount the market reports.
+    ///      undone by one account. Trades the part of the plan that _fill() finds the market will
+    ///      take inside the TWAP bound; a position left outside its band by a partial fill stays
+    ///      due. The input balance is debited before the swap and the output is credited from the
+    ///      amount the market reports.
     function _rebalance(address account, uint256 priceWad) private returns (bool) {
         Position storage position = _positions[account];
         if (position.multiplierWad == 0) return false;
@@ -329,32 +348,27 @@ contract VestroiaVault is IVestroiaVault, ReentrancyGuard {
         CppiMath.Plan memory plan = _plan(position, priceWad);
         if (plan.action == Action.None) return false;
 
-        bool selling = plan.action == Action.SellRisk;
-        uint256 minOut = _minOut(plan, priceWad);
-        uint256 quote = market.quoteExactIn(selling ? riskAsset : safeAsset, plan.amountIn);
-        if (quote == 0) {
-            emit RebalanceDeferred(account, DeferReason.ZeroOutput);
-            return false;
-        }
-        if (quote < minOut) {
-            emit RebalanceDeferred(account, DeferReason.ExecutionBelowTwapBound);
+        (uint256 amountIn, uint256 minOut, DeferReason reason) = _fill(plan, priceWad);
+        if (amountIn == 0) {
+            emit RebalanceDeferred(account, reason);
             return false;
         }
 
-        // Reported once, by the trade that takes the position out of the market.
+        // Emitted by every trade executed while the value is under the floor: the whole sale when
+        // the market takes it at once, each part of it when it is filled over several calls.
         if (plan.value < position.floor) emit FloorBreached(account, plan.value, position.floor);
 
         uint256 amountOut;
-        if (selling) {
-            position.riskBalance -= plan.amountIn.toUint128();
-            totalRisk -= plan.amountIn;
-            amountOut = market.swapExactIn(riskAsset, plan.amountIn, minOut, address(this));
+        if (plan.action == Action.SellRisk) {
+            position.riskBalance -= amountIn.toUint128();
+            totalRisk -= amountIn;
+            amountOut = market.swapExactIn(riskAsset, amountIn, minOut, address(this));
             position.safeBalance += amountOut.toUint128();
             totalSafe += amountOut;
         } else {
-            position.safeBalance -= plan.amountIn.toUint128();
-            totalSafe -= plan.amountIn;
-            amountOut = market.swapExactIn(safeAsset, plan.amountIn, minOut, address(this));
+            position.safeBalance -= amountIn.toUint128();
+            totalSafe -= amountIn;
+            amountOut = market.swapExactIn(safeAsset, amountIn, minOut, address(this));
             position.riskBalance += amountOut.toUint128();
             totalRisk += amountOut;
         }
@@ -364,7 +378,7 @@ contract VestroiaVault is IVestroiaVault, ReentrancyGuard {
         emit Rebalanced(
             account,
             plan.action,
-            plan.amountIn,
+            amountIn,
             amountOut,
             priceWad,
             uint256(position.safeBalance) + exposure,
@@ -442,19 +456,51 @@ contract VestroiaVault is IVestroiaVault, ReentrancyGuard {
         );
     }
 
-    /// @dev The least output a rebalance accepts: the input valued at the TWAP, less the allowed
-    ///      deviation. This is what stops a pushed spot price from being used against a position.
-    function _minOut(CppiMath.Plan memory plan, uint256 priceWad) private view returns (uint256) {
-        uint256 atTwap = plan.action == Action.SellRisk
-            ? CppiMath.toSafe(plan.amountIn, priceWad, priceScale)
-            : CppiMath.toRisk(plan.amountIn, priceWad, priceScale);
+    /// @dev The part of `plan` the market fills inside the TWAP bound now: the whole planned amount
+    ///      if its quote meets the bound, else the plan halved until a part does, at most
+    ///      MAX_HALVINGS times. The whole amount costs one quote. `amountIn` is zero when no part
+    ///      fits, with the reason: ZeroOutput when the whole amount yields nothing, otherwise
+    ///      ExecutionBelowTwapBound. A TWAP of zero gives no price to hold a trade to, so nothing is
+    ///      filled. `plan.action` must not be None.
+    function _fill(CppiMath.Plan memory plan, uint256 priceWad)
+        private
+        view
+        returns (uint256 amountIn, uint256 minOut, DeferReason reason)
+    {
+        reason = DeferReason.ExecutionBelowTwapBound;
+        if (priceWad == 0) return (0, 0, reason);
+
+        bool selling = plan.action == Action.SellRisk;
+        address tokenIn = selling ? riskAsset : safeAsset;
+        amountIn = plan.amountIn;
+        for (uint256 halvings; halvings <= MAX_HALVINGS && amountIn != 0; ++halvings) {
+            uint256 quote = market.quoteExactIn(tokenIn, amountIn);
+            if (quote == 0) {
+                // A smaller amount yields nothing either.
+                if (halvings == 0) reason = DeferReason.ZeroOutput;
+                break;
+            }
+            minOut = _minOut(selling, amountIn, priceWad);
+            if (quote >= minOut) return (amountIn, minOut, reason);
+            amountIn >>= 1;
+        }
+        return (0, 0, reason);
+    }
+
+    /// @dev The least output a rebalance accepts for `amountIn`: the input valued at the TWAP, less
+    ///      the allowed deviation. This is what stops a pushed spot price from being used against a
+    ///      position. `priceWad` must not be zero.
+    function _minOut(bool selling, uint256 amountIn, uint256 priceWad) private view returns (uint256) {
+        uint256 atTwap =
+            selling ? CppiMath.toSafe(amountIn, priceWad, priceScale) : CppiMath.toRisk(amountIn, priceWad, priceScale);
         return atTwap * (BPS - maxDeviationBps) / BPS;
     }
 
-    /// @dev True when a rebalance is due and the market would fill it inside the TWAP bound now.
+    /// @dev True when a rebalance is due and the market would fill at least part of it inside the
+    ///      TWAP bound now (see _fill()).
     function _executable(CppiMath.Plan memory plan, uint256 priceWad) private view returns (bool) {
         if (plan.action == Action.None) return false;
-        uint256 quote = market.quoteExactIn(plan.action == Action.SellRisk ? riskAsset : safeAsset, plan.amountIn);
-        return quote != 0 && quote >= _minOut(plan, priceWad);
+        (uint256 amountIn,,) = _fill(plan, priceWad);
+        return amountIn != 0;
     }
 }

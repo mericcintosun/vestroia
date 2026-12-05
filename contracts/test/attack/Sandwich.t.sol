@@ -28,7 +28,8 @@ abstract contract SandwichBase is AttackBase {
 
     struct Cell {
         uint256 notional; // trade size valued at the fair price, safe-asset units
-        bool filled; // the honest (unattacked) execution fills
+        bool filled; // the honest (unattacked) execution fills the whole trade
+        uint256 honestFilledPpm; // share of the planned input the honest execution trades, ppm
         uint256 honestCost; // notional less the value an honest execution delivers
         uint256 pushIn; // attacker input of the largest push the bound lets through
         int256 victimLoss; // honest victim value less attacked victim value, at the fair price
@@ -63,9 +64,12 @@ abstract contract SandwichBase is AttackBase {
 
         uint256 base = vm.snapshotState();
         uint256 valueBefore = _total(victim, fair);
-        uint256 riskBefore = vault.positionOf(victim).riskBalance;
+        uint256 planned = _planned(flow, deposit);
+        IVestroiaVault.Position memory before = vault.positionOf(victim);
         _victimAction(flow, deposit);
-        c.filled = vault.positionOf(victim).riskBalance != riskBefore;
+        uint256 traded = _traded(flow, deposit, before);
+        c.honestFilledPpm = traded * 1e6 / planned;
+        c.filled = traded == planned;
         uint256 honestValue = _total(victim, fair);
         c.honestCost = valueBefore - honestValue;
         vm.revertToState(base);
@@ -118,10 +122,11 @@ abstract contract SandwichBase is AttackBase {
         uint256 poolBefore = _poolValue(fair);
         address pushToken = flow == Flow.Sell ? address(risk) : address(safe);
 
+        uint256 planned = _planned(flow, deposit);
         if (pushIn != 0) _atkSwap(pushToken, pushIn);
-        uint256 riskBefore = vault.positionOf(victim).riskBalance;
+        IVestroiaVault.Position memory before = vault.positionOf(victim);
         _victimAction(flow, deposit);
-        assertTrue(vault.positionOf(victim).riskBalance != riskBefore, "the pushed trade must fill inside the bound");
+        assertEq(_traded(flow, deposit, before), planned, "the pushed trade must fill whole inside the bound");
         (address backToken, uint256 backIn) = _atkMoveTo(fair);
 
         o.victimValue = _total(victim, fair);
@@ -142,6 +147,22 @@ abstract contract SandwichBase is AttackBase {
         }
     }
 
+    /// @dev The input amount of the victim's planned trade (risk asset for a sale, else safe asset).
+    function _planned(Flow flow, uint256 deposit) internal view returns (uint256) {
+        return flow == Flow.Open ? _notional(flow, deposit) : vault.statusOf(victim).amountIn;
+    }
+
+    /// @dev The input amount the victim's action traded, from the position `before` it.
+    function _traded(Flow flow, uint256 deposit, IVestroiaVault.Position memory before)
+        internal
+        view
+        returns (uint256)
+    {
+        IVestroiaVault.Position memory p = vault.positionOf(victim);
+        if (flow == Flow.Sell) return before.riskBalance - p.riskBalance;
+        return (flow == Flow.Open ? deposit : before.safeBalance) - p.safeBalance;
+    }
+
     /// @dev The victim's trade size at the fair price, in safe-asset units.
     function _notional(Flow flow, uint256 deposit) internal view returns (uint256) {
         if (flow == Flow.Open) {
@@ -151,20 +172,23 @@ abstract contract SandwichBase is AttackBase {
         return flow == Flow.Sell ? CppiMath.toSafe(st.amountIn, st.priceWad, PRICE_SCALE) : st.amountIn;
     }
 
-    /// @dev True if the vault would still execute the victim's trade in the current pool state.
+    /// @dev True if the vault would still execute the victim's WHOLE trade in the current pool
+    ///      state. Past that push the vault fills only a part of the trade (halved until a part
+    ///      meets the bound, see VestroiaVault._fill), which is a smaller trade at the same bound
+    ///      and not the attack this table measures. The vault's rule is repeated: an input of
+    ///      `amountIn` must return at least its TWAP-valued output less `maxDeviationBps`.
     function _fills(Flow flow, uint256 deposit) internal view returns (bool) {
-        if (flow != Flow.Open) return vault.needsRebalance(victim);
-        // `open` has no view of its own, so the vault's rule is repeated: a purchase of `amountIn`
-        // must return at least the TWAP-valued output less `maxDeviationBps`.
-        uint256 amountIn = _notional(flow, deposit);
-        uint256 quote = pool.quoteExactIn(address(safe), amountIn);
-        uint256 minOut = CppiMath.toRisk(amountIn, _twap(), PRICE_SCALE) * (BPS - MAX_DEVIATION_BPS) / BPS;
-        return quote != 0 && quote >= minOut;
+        bool selling = flow == Flow.Sell;
+        uint256 amountIn = flow == Flow.Open ? _notional(flow, deposit) : vault.statusOf(victim).amountIn;
+        uint256 quote = pool.quoteExactIn(selling ? address(risk) : address(safe), amountIn);
+        uint256 atTwap =
+            selling ? CppiMath.toSafe(amountIn, _twap(), PRICE_SCALE) : CppiMath.toRisk(amountIn, _twap(), PRICE_SCALE);
+        return quote != 0 && quote >= atTwap * (BPS - MAX_DEVIATION_BPS) / BPS;
     }
 
     /// @dev Largest attacker input (risk asset to push a sale down, safe asset to push a purchase
-    ///      up) after which the vault still executes. Found by bisection on the vault's own
-    ///      `needsRebalance`, so the result is exact to one unit of the input.
+    ///      up) after which the vault still executes the whole trade. Found by bisection on the
+    ///      vault's rule, so the result is exact to one unit of the input.
     function _maxPush(Flow flow, uint256 deposit) internal returns (uint256 low) {
         address token = flow == Flow.Sell ? address(risk) : address(safe);
         (uint256 reserveRisk, uint256 reserveSafe) = pool.getReserves();
@@ -222,7 +246,13 @@ abstract contract SandwichBase is AttackBase {
                         _decU(shares[i], 4),
                         "% notional ",
                         _decU(c.notional, 6),
-                        " | honest execution deferred by the bound"
+                        c.honestFilledPpm == 0
+                            ? " | honest execution deferred by the bound"
+                            : string.concat(
+                                " | honest execution filled in part by the bound (",
+                                _decU(c.honestFilledPpm, 4),
+                                "% of the trade); not attacked here"
+                            )
                     ));
                 continue;
             }

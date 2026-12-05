@@ -53,8 +53,11 @@ library CppiMath {
     ///      target. The band is relative to the target, not to the position's value, on purpose: it
     ///      keeps `exposure < (1 + band) * multiplier * cushion` for every position left inside
     ///      its band, however small the cushion has become, which is what bounds the price fall the
-    ///      floor survives between two checks to `1 / ((1 + band) * multiplier)`. A band measured
-    ///      against the value would let the exposure exceed what a nearly exhausted cushion can bear.
+    ///      floor survives between two checks. Before trading costs that bound is
+    ///      `1 / ((1 + band) * multiplier)`; the cost of each sale lowers it (the derivation and the
+    ///      cost-inclusive path bound are in test/fuzz/CppiBounds.sol and docs/architecture.md).
+    ///      A band measured against the value would let the exposure exceed what a nearly exhausted
+    ///      cushion can bear.
     ///      When the cushion is gone the target is zero and everything is sold.
     ///      Sales round the amount up (never leave exposure above target), purchases never spend
     ///      more than the safe balance.

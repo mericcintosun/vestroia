@@ -97,8 +97,10 @@ abstract contract VaultInvariantBase is PoolFixture {
     }
 
     /// @notice Floor and principal follow their formulas: set on open, raised by
-    ///         amount * floorBps on deposit, reduced pro rata on withdrawal, raised to
-    ///         max(floor, floorBps * value) by lockGains, untouched by rebalances.
+    ///         amount * floorBps on deposit, reduced pro rata on withdrawal, settled by lockGains
+    ///         on the position its trade left (max(floor, min(value - exposure / multiplier,
+    ///         floorBps * value))) when floorBps of the value is above the floor, untouched by
+    ///         rebalances.
     function invariant_FloorAndPrincipalFollowTheirFormulas() public view {
         assertEq(handler.formulaViolations(), 0, handler.earliestViolation());
         address[] memory actors = handler.actors();
@@ -139,12 +141,13 @@ abstract contract VaultInvariantBase is PoolFixture {
     }
 
     /// @notice After an executed keeper rebalance: the trade is the one statusOf planned at the
-    ///         TWAP; the output is at least the TWAP value less maxDeviationBps; the balances move by
+    ///         TWAP, or the largest halving of it (at most six) the pool fills inside the bound;
+    ///         the output is at least the TWAP value less maxDeviationBps; the balances move by
     ///         exactly the trade and nothing else changes; the event reports the stored position;
-    ///         a sale ends at or below its target; the value lost is at most maxDeviationBps of the
-    ///         traded value plus 2 raw units; FloorBreached appears exactly when the trade started
-    ///         below the floor. A deferred one emits its reason and changes nothing; rebalance
-    ///         executes exactly when needsRebalance said so.
+    ///         a whole sale ends at or below its target; the value lost is at most maxDeviationBps
+    ///         of the traded value plus 2 raw units; FloorBreached appears exactly when the trade
+    ///         started below the floor. A deferred one emits its reason and changes nothing;
+    ///         rebalance executes exactly when needsRebalance said so.
     function invariant_RebalanceMeetsItsPostConditions() public view {
         assertEq(handler.postConditionViolations(), 0, handler.earliestViolation());
     }
@@ -193,10 +196,11 @@ contract VestroiaVaultInvariantTest is VaultInvariantBase {
 ///        deposits stop at 50,000 USD of principal) against a 100M USD pool, so even four actors
 ///        trading the same way at the edge of the price range move it well under 2%; the handler
 ///        counts any deferral for cost as a broken premise.
-///      - lockGains is left out: it raises the floor to floorBps of the value and then sells, and
-///        the sale's cost is not taken into account when the new floor is chosen. With a 99% floor
-///        the cushion is 1% while the sale may cost up to 2% of most of the value, so lockGains can
-///        itself end below the floor it set (reported as a finding).
+///      - Every keeper trade must be filled whole: a partial fill means the whole trade would have
+///        cost more than 2%, which the handler also counts as a broken premise.
+///      - lockGains is included: it settles the floor after the cost of its own trade, never above
+///        the value that trade left and never where the position would be over-exposed, so the
+///        position leaves it inside its band and above its floor (the handler checks both).
 ///      Dust allowance: 3 raw units per rounding step (an executed trade loses < 2 units to the
 ///      floored minimum output and valuation; a keeper decision is made on floored values, < 1
 ///      unit; a partial withdrawal leaves the floor rounded up and the balances rounded down,
@@ -232,7 +236,7 @@ contract VestroiaVaultFloorInvariantTest is VaultInvariantBase {
     }
 
     function _selectors() internal pure override returns (bytes4[] memory s) {
-        s = new bytes4[](7);
+        s = new bytes4[](8);
         s[0] = VaultHandler.open.selector;
         s[1] = VaultHandler.deposit.selector;
         s[2] = VaultHandler.withdraw.selector;
@@ -240,6 +244,7 @@ contract VestroiaVaultFloorInvariantTest is VaultInvariantBase {
         s[4] = VaultHandler.rebalance.selector;
         s[5] = VaultHandler.keeperStep.selector;
         s[6] = VaultHandler.donate.selector;
+        s[7] = VaultHandler.lockGains.selector;
     }
 
     function invariant_KeeperStepsKeepThePremise() public view {

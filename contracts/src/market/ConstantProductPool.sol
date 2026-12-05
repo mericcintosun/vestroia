@@ -335,7 +335,7 @@ contract ConstantProductPool is IConstantProductPool, ERC20, ReentrancyGuard {
     ///      every state-changing function revert forever (each one accrues first), locking the
     ///      liquidity. The difference of two readings is exact whenever the true sum over the
     ///      blocks between them is below 2^192 (about 6.3e57); at a price of 1e30 that still holds
-    ///      for over 1e27 blocks. The caller guarantees `block.number >= newest.blockNumber`.
+    ///      for over 1e27 blocks. The caller ensures `block.number >= newest.blockNumber`.
     function _accrue(Observation memory newest, uint256 price) private view returns (uint192) {
         uint256 elapsed = block.number - newest.blockNumber;
         unchecked {

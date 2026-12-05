@@ -37,8 +37,9 @@ contract VaultHandler is Test {
         IVestroiaVault.Status status;
         bool needs;
         uint256 twap;
-        uint256 quote;
-        uint256 minOut;
+        uint256 fill; // the part of the planned amount the vault should trade (0 = deferred)
+        uint256 minOut; // the TWAP bound for that part
+        IVestroiaVault.DeferReason reason; // the reason a deferral should carry
     }
 
     /// @dev Fields of one Rebalanced event.
@@ -209,12 +210,27 @@ contract VaultHandler is Test {
         address actor = _pickActor(actorSeed, true);
         if (actor == address(0)) return _skip();
         Expected storage e = _expected[actor];
+        uint256 twap = pool.twapPrice(twapWindow);
         IVestroiaVault.Position memory p = vault.positionOf(actor);
-        uint256 value = p.safeBalance + CppiMath.toSafe(p.riskBalance, pool.twapPrice(twapWindow), priceScale);
-        uint256 candidate = value * e.floorBps / BPS;
+        uint256 previous = e.floor;
+        uint256 candidate = (p.safeBalance + CppiMath.toSafe(p.riskBalance, twap, priceScale)) * e.floorBps / BPS;
         if (_ownerCall(actor, abi.encodeCall(IVestroiaVault.lockGains, ()), "lockGains")) {
-            e.floor = Math.max(e.floor, candidate);
+            // The floor settles on the position the trade left (the TWAP does not move in a block):
+            // the highest floor at which it is not over-exposed, at most floorBps of its value,
+            // never below the previous floor.
+            p = vault.positionOf(actor);
+            uint256 exposure = CppiMath.toSafe(p.riskBalance, twap, priceScale);
+            uint256 value = p.safeBalance + exposure;
+            if (candidate > previous) {
+                uint256 supported = value - Math.mulDiv(exposure, WAD, e.multiplierWad, Math.Rounding.Ceil);
+                e.floor = Math.max(previous, Math.min(supported, value * e.floorBps / BPS));
+            }
             _checkFormulas(actor, "lockGains");
+            if (p.floor < previous) _postCondition("lockGains lowered the floor");
+            if (
+                p.floor > previous
+                    && (value < p.floor || exposure > CppiMath.targetExposure(value, p.floor, p.multiplierWad))
+            ) _postCondition("lockGains moved the floor above what the position supports");
         }
     }
 
@@ -321,12 +337,24 @@ contract VaultHandler is Test {
         }
         lastKeeperPrice = twap;
 
+        uint256[ACTORS] memory planned;
+        for (uint256 i; i < ACTORS; ++i) {
+            if (_expected[_actors[i]].open) planned[i] = vault.statusOf(_actors[i]).amountIn;
+        }
+
         vm.recordLogs();
         vm.prank(keeper);
         try vault.rebalanceMany(_actors) returns (uint256) {
             Vm.Log[] memory logs = vm.getRecordedLogs();
             tradesExecuted += _countEvents(logs, IVestroiaVault.Rebalanced.selector, address(0));
             _addRoundingSteps(logs, true);
+            for (uint256 i; i < ACTORS; ++i) {
+                Trade memory t = _decodeTrade(logs, _actors[i]);
+                if (t.found && t.amountIn != planned[i]) {
+                    ++premiseViolations;
+                    _violation("keeper step filled a trade in part");
+                }
+            }
             for (uint256 i; i < logs.length; ++i) {
                 if (logs[i].topics[0] != IVestroiaVault.RebalanceDeferred.selector) continue;
                 ++tradesDeferred;
@@ -464,12 +492,33 @@ contract VaultHandler is Test {
         b.status = vault.statusOf(account);
         b.needs = vault.needsRebalance(account);
         if (b.status.action == IVestroiaVault.Action.None) return b;
-        bool selling = b.status.action == IVestroiaVault.Action.SellRisk;
-        b.quote = pool.quoteExactIn(selling ? address(risk) : address(safe), b.status.amountIn);
-        uint256 atTwap = selling
-            ? CppiMath.toSafe(b.status.amountIn, b.twap, priceScale)
-            : CppiMath.toRisk(b.status.amountIn, b.twap, priceScale);
-        b.minOut = atTwap * (BPS - vault.maxDeviationBps()) / BPS;
+        (b.fill, b.minOut, b.reason) = _expectedFill(b.status, b.twap);
+    }
+
+    /// @dev What the vault should trade for `status`: the planned amount halved until the pool's
+    ///      quote meets the TWAP bound (at most six halvings), stopping at a zero quote.
+    function _expectedFill(IVestroiaVault.Status memory status, uint256 twap)
+        private
+        view
+        returns (uint256 amountIn, uint256 minOut, IVestroiaVault.DeferReason reason)
+    {
+        reason = IVestroiaVault.DeferReason.ExecutionBelowTwapBound;
+        if (twap == 0) return (0, 0, reason);
+        bool selling = status.action == IVestroiaVault.Action.SellRisk;
+        amountIn = status.amountIn;
+        for (uint256 k; k <= 6 && amountIn != 0; ++k) {
+            uint256 quote = pool.quoteExactIn(selling ? address(risk) : address(safe), amountIn);
+            if (quote == 0) {
+                if (k == 0) reason = IVestroiaVault.DeferReason.ZeroOutput;
+                break;
+            }
+            uint256 atTwap =
+                selling ? CppiMath.toSafe(amountIn, twap, priceScale) : CppiMath.toRisk(amountIn, twap, priceScale);
+            minOut = atTwap * (BPS - vault.maxDeviationBps()) / BPS;
+            if (quote >= minOut) return (amountIn, minOut, reason);
+            amountIn >>= 1;
+        }
+        return (0, 0, reason);
     }
 
     /// @dev Everything a keeper rebalance can be held to, given the state just before it.
@@ -485,13 +534,10 @@ contract VaultHandler is Test {
         if (executed != b.needs) _postCondition("rebalance disagrees with needsRebalance");
         if (!executed) {
             ++tradesDeferred;
-            IVestroiaVault.DeferReason reason = b.quote == 0
-                ? IVestroiaVault.DeferReason.ZeroOutput
-                : IVestroiaVault.DeferReason.ExecutionBelowTwapBound;
             bool emitted = vaultEvents == 1 && logs.length > 0
                 && _countEvents(logs, IVestroiaVault.RebalanceDeferred.selector, account) == 1
                 && abi.decode(_eventData(logs, IVestroiaVault.RebalanceDeferred.selector), (IVestroiaVault.DeferReason))
-                    == reason;
+                    == b.reason;
             if (!emitted || !unchanged) _postCondition("deferral without its event, or with a change");
             return;
         }
@@ -503,7 +549,7 @@ contract VaultHandler is Test {
     function _checkExecuted(address account, Before memory b, Trade memory t, Vm.Log[] memory logs) private {
         IVestroiaVault.Position memory p = vault.positionOf(account);
         bool selling = b.status.action == IVestroiaVault.Action.SellRisk;
-        if (!t.found || t.action != b.status.action || t.amountIn != b.status.amountIn || t.priceWad != b.twap) {
+        if (!t.found || t.action != b.status.action || t.amountIn != b.fill || t.priceWad != b.twap) {
             return _postCondition("Rebalanced event does not match the planned trade");
         }
         if (t.amountOut < b.minOut) _postCondition("filled below the TWAP bound");
@@ -523,8 +569,11 @@ contract VaultHandler is Test {
             _postCondition("Rebalanced event figures");
         }
 
-        // A sale leaves the exposure at or below the target it was planned for.
-        if (selling && t.exposure > b.status.targetExposure) _postCondition("sale left exposure above target");
+        // A whole sale leaves the exposure at or below the target it was planned for; a partial one
+        // leaves the position outside its band, so it stays due.
+        if (selling && t.amountIn == b.status.amountIn && t.exposure > b.status.targetExposure) {
+            _postCondition("sale left exposure above target");
+        }
 
         // Value lost at the TWAP is at most maxDeviationBps of the traded value plus 2 raw units:
         // a sale loses toSafe(amountIn) + 1 - amountOut (the floored valuation of what is left

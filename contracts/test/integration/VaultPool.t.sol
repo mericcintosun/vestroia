@@ -309,17 +309,20 @@ contract VaultPoolTest is PoolFixture {
     // ------------------------------------------------------- rebalanceMany
 
     /// @dev Builds the mixed batch used by the batch and paging tests: five accounts whose sale is
-    ///      due, a whale whose purchase is too big for the pool to fill inside the bound, and three
-    ///      accounts opened after the fall that are already inside their band.
+    ///      due, a whale whose purchase is so big for the pool that not even its smallest part
+    ///      (1/64) fills inside the bound, and three accounts opened after the fall that are already
+    ///      inside their band.
     function _mixedBook() internal returns (address[5] memory due, address whale, address[3] memory fresh) {
         for (uint256 i; i < 5; ++i) {
             due[i] = makeAddr(string.concat("due", vm.toString(i)));
             // Multipliers 2x..6x, amounts 100..300 USD.
             _open(due[i], (100 + 50 * i) * USD, FLOOR_90, uint64((2 + i) * 1e18));
         }
-        // 40,000 USD of purchase against 1,000,000 USD of pool: about 4% impact, over the 2% bound.
+        // 1,600,000 USD of purchase against 1,000,000 USD of pool. Its smallest part, 1/64 or
+        // 25,000 USD, still costs about 2.7% (0.3% fee, 2.4% impact), over the 2% bound, so the
+        // whole purchase is deferred. (A 40,000 USD purchase would now be filled in part.)
         whale = makeAddr("whale");
-        _open(whale, 100_000 * USD);
+        _open(whale, 4_000_000 * USD);
         assertEq(vault.positionOf(whale).riskBalance, 0, "the whale's opening purchase was deferred");
 
         _setPrice(_shifted(P0, -800));
