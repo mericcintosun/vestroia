@@ -39,6 +39,22 @@ importers:
         specifier: ^5.9.0
         version: 5.9.3
 
+  services/ops:
+    dependencies:
+      '@vestroia/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      viem:
+        specifier: ^2.0.0
+        version: 2.58.10(typescript@5.9.3)
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.4
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+
   services/replayer:
     dependencies:
       '@vestroia/core':
