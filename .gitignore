@@ -35,3 +35,6 @@ logs/
 
 # local chain deployments are recreated on every run
 contracts/deployments/31337.json
+
+# Notes from the event, kept out of the repository
+workshop.md
