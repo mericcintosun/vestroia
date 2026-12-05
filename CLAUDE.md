@@ -23,6 +23,7 @@ contract.
 
 ```bash
 pnpm install                 # once
+pnpm deps:contracts          # once: forge-std and OpenZeppelin into contracts/lib (git-ignored)
 pnpm check                   # forge fmt --check, forge lint, typecheck, every test
 pnpm test:contracts          # forge test (unit, fuzz, invariant, integration, limits, gas, attack)
 pnpm abi:sync                # after any contract interface change: forge build first
@@ -46,7 +47,9 @@ parameter properties).
 - **Secrets.** `.env` is git-ignored and holds single-use testnet keys. Print addresses, never
   keys. `scripts/local-env.sh` holds anvil's public development keys and nothing else.
 - **Monad charges the gas limit, not the gas used.** Limits are the RPC's estimate plus 10%
-  (`*_GAS_BUFFER_BPS`). A receipt's `gasUsed` equals the limit, so measure gas with
+  (`*_GAS_BUFFER_BPS`), and never below a measured floor for the two calls that race with other
+  trades (`KEEPER_MIN_GAS_*`, `REPLAY_MIN_SWAP_GAS`): an estimate describes one state, and a
+  transaction that runs out of gas still pays its whole limit. A receipt's `gasUsed` equals the limit, so measure gas with
   `eth_estimateGas`, not from receipts.
 - **Public RPC endpoints allow 20 requests per second.** Each service gets its own endpoint in
   `demo-testnet.sh`; the ops tools aggregate reads through Multicall3; transactions are sent with
@@ -57,8 +60,8 @@ parameter properties).
   new deployment and a new `deployments/<chainId>.json`.
 - **A test's expectation is never loosened to make it pass.** If a measured value disagrees with
   a derived bound, the bound or the contract is wrong: find out which.
-- **Language.** Code, comments, commit messages and `docs/` are English. The README, the UI and
-  the `doctor` output are Turkish.
+- **Language.** Code, comments, commit messages and `docs/` are English. The README, the UI, the
+  `doctor` output and `docs/PITCH.md` (the script of a talk given in Turkish) are Turkish.
 - **Commits.** One logical change per commit, conventional prefixes (`feat`, `fix`, `test`,
   `docs`, `chore`) with a scope. Run `pnpm check` first.
 
