@@ -18,10 +18,14 @@ import { IVestroiaVault } from "../src/interfaces/IVestroiaVault.sol";
 ///      POOL_FEE_BPS, INITIAL_PRICE_WAD, SEED_SAFE, FAUCET_AMOUNT, FAUCET_COOLDOWN,
 ///      TWAP_WINDOW, REBALANCE_BAND_BPS, MAX_DEVIATION_BPS, MIN_FLOOR_BPS, MAX_FLOOR_BPS,
 ///      MIN_MULTIPLIER_WAD, MAX_MULTIPLIER_WAD, MIN_DEPOSIT.
-///      Usage: forge script script/Deploy.s.sol --rpc-url <url> --private-key <key> --broadcast
+///      The broadcasting key is read from DEPLOYER_PRIVATE_KEY when it is set, so it never has to
+///      appear on a command line; without it the key comes from forge's own wallet options.
+///      Usage: forge script script/Deploy.s.sol --rpc-url <url> --broadcast
 contract Deploy is Script {
     function run() external returns (Bootstrap bootstrap) {
-        vm.startBroadcast();
+        uint256 deployerKey = vm.envOr("DEPLOYER_PRIVATE_KEY", uint256(0));
+        if (deployerKey == 0) vm.startBroadcast();
+        else vm.startBroadcast(deployerKey);
         (, address broadcaster,) = vm.readCallers();
         Bootstrap.Params memory params = _params(broadcaster);
         bootstrap = new Bootstrap(params);

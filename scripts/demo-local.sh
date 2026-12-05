@@ -65,7 +65,7 @@ step "deploy"
 START_PRICE="$(node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));console.log(s.points[0][1])' "$SCENARIO")"
 # Seed the pool at the scenario's first price so the market starts at full depth.
 export INITIAL_PRICE_WAD="${INITIAL_PRICE_WAD:-$(cast to-wei "$START_PRICE" ether)}"
-(cd contracts && forge script script/Deploy.s.sol --rpc-url "$RPC_URL" --private-key "$DEPLOYER_PRIVATE_KEY" --broadcast > "$ROOT/logs/deploy-local.log" 2>&1) || { tail -30 logs/deploy-local.log >&2; exit 1; }
+(cd contracts && forge script script/Deploy.s.sol --rpc-url "$RPC_URL" --broadcast > "$ROOT/logs/deploy-local.log" 2>&1) || { tail -30 logs/deploy-local.log >&2; exit 1; }
 grep -E '^  (vault|pool|safeAsset|riskAsset|operator) ' logs/deploy-local.log
 
 step "market: pool to the scenario's first price ($START_PRICE)"
