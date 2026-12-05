@@ -34,6 +34,8 @@ interface IConstantProductPool is ISpotMarket {
     error InsufficientLiquidity();
     error InsufficientOutput(uint256 amountOut, uint256 minAmountOut);
     error InsufficientShares(uint256 shares, uint256 minShares);
+    /// @notice observationAt() was asked for an observation older than the stored history.
+    error ObservationOutOfRange(uint256 age, uint256 count);
 
     /// @notice Swap fee in basis points, charged on the input amount and kept in the reserves.
     function feeBps() external view returns (uint16);

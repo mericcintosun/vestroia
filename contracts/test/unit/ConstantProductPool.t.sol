@@ -616,10 +616,10 @@ contract ConstantProductPoolTest is ConstantProductPoolBase {
     // ---------------------------------------------------------------------------------------------
 
     function test_ObservationAt_RevertsOutOfRange() public {
-        vm.expectRevert(abi.encodeWithSelector(ConstantProductPool.ObservationOutOfRange.selector, 0, 0));
+        vm.expectRevert(abi.encodeWithSelector(IConstantProductPool.ObservationOutOfRange.selector, 0, 0));
         pool.observationAt(0);
         _seed();
-        vm.expectRevert(abi.encodeWithSelector(ConstantProductPool.ObservationOutOfRange.selector, 1, 1));
+        vm.expectRevert(abi.encodeWithSelector(IConstantProductPool.ObservationOutOfRange.selector, 1, 1));
         pool.observationAt(1);
     }
 

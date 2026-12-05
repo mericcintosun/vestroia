@@ -54,9 +54,6 @@ contract ConstantProductPool is IConstantProductPool, ERC20, ReentrancyGuard {
     uint256 internal _observationsWritten;
     Observation[OBSERVATION_CAPACITY] internal _observations;
 
-    /// @notice observationAt() was asked for an observation older than the stored history.
-    error ObservationOutOfRange(uint256 age, uint256 count);
-
     /// @param riskAsset_ The volatile asset.
     /// @param safeAsset_ The stable asset.
     /// @param feeBps_ Swap fee in basis points; must be below 1000 (10%).
