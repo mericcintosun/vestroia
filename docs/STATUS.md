@@ -14,7 +14,7 @@ named next to it.
 | Ops tools | `doctor`, `open`, `close`, `watch`. |
 | End-to-end scripts | `pnpm demo:local` (anvil at 0.3 s blocks) and `pnpm demo:testnet`. |
 | Backtest | `pnpm backtest` regenerates `analysis/results` from the committed data. |
-| Web app | `pnpm dev:web`: one page. An introduction (what the vault does in four steps, and a chart the visitor drives with a floor, a multiplier and a price fall: a calculation of the rule, labelled as such), then live watch of every position, event feed, history chart, open and manage a position, backtest table. Deployed at https://vestroia.vercel.app; the deployed page was recorded through a whole testnet replay (blocks 85517006 to 85517235, keeper on: 16 rebalances in 14 transactions, none failed, every position above its floor) with no page error and no refused request. |
+| Web app | `pnpm dev:web`: one page, in English. "How it works" (three steps), "Try it" (a chart the visitor drives with a floor, a multiplier and a price fall: a calculation of the rule, labelled as such), "Live" (every position, event feed, history chart), "Open a position" (open and manage a position from a browser wallet), and a collapsed "Details" section with the vault's and the pool's numbers and the backtest table. Deployed at https://vestroia.vercel.app; the deployed page was recorded through a whole testnet replay (blocks 85517006 to 85517235, keeper on: 16 rebalances in 14 transactions, none failed, every position above its floor) with no page error and no refused request. |
 
 ## The scenario
 
@@ -147,7 +147,7 @@ At the testnet's 102 gwei, rebalancing one position in a batch of 50 costs about
 | `contracts/test/limits` | 9 | Where the floor stops holding, measured |
 | `contracts/test/gas` | 9 | The gas table above |
 | `contracts/test/attack` | 39 | Sandwich, TWAP manipulation, re-entry, griefing, with measured outcomes |
-| TypeScript | 109 | Math mirrors against the contracts' vectors, the transaction sender, keeper, replayer, ops tools, backtest, web |
+| TypeScript | 113 | Math mirrors against the contracts' vectors, the transaction sender, keeper, replayer, ops tools, backtest, web |
 
 Contracts: 296 tests in 28 suites. `FOUNDRY_PROFILE=deep forge test` runs the fuzz suites with
 10,000 runs and the invariant suites with 256 runs of depth 128.

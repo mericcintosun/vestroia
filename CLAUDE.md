@@ -14,12 +14,12 @@ contract.
 | `packages/core/` | Shared TypeScript: ABIs generated from `contracts/out`, chain and deployment loading, env reader, logger, the transaction sender, and TypeScript mirrors of the CPPI and pool math |
 | `services/keeper/` | Calls `rebalanceMany` for positions that are due and executable |
 | `services/replayer/` | Moves the pool price along a recorded scenario (testnet has no MON market of its own) |
-| `services/ops/` | `doctor` (environment check, Turkish output), `open`, `close`, `watch` (measures positions against their floors) |
+| `services/ops/` | `doctor` (environment check), `open`, `close`, `watch` (measures positions against their floors) |
 | `analysis/` | Real MON/USDT data, the backtest, and the scenario files the replayer plays |
-| `web/` | Next.js app with the Turkish UI: watches the vault and its positions live, opens and manages a position from a browser wallet. `scripts/sync.mjs` copies the ABIs, the testnet deployment and the backtest summary into `src/generated/`; `scripts/check-reads.ts` compares the page's reads with the chain; `scripts/e2e-wallet.mjs` drives the wallet flows through the page on testnet (sends transactions, run by hand) |
+| `web/` | Next.js app, one page: three steps and a chart the visitor drives, then the vault and its positions live, and opening and managing a position from a browser wallet. `scripts/sync.mjs` copies the ABIs, the testnet deployment and the backtest summary into `src/generated/`; `scripts/check-reads.ts` compares the page's reads with the chain; `scripts/e2e-wallet.mjs` drives the wallet flows through the page on testnet (sends transactions, run by hand) |
 | `brand/` | The generated originals (`source/`: mascot and illustration sheets, hero film, banner, logo sheet) and `build.mjs`, which cuts them into the web app's assets (`web/src/assets/brand`, `web/public/brand`); needs ffmpeg |
-| `scripts/` | `demo-local.sh`, `demo-testnet.sh`, `summarize-run.mjs` (the summary a run ends with), `verify-testnet.sh`, `local-env.sh`, `probe-rpc-limits.mjs` (which public endpoints share a rate limit; read only) |
-| `docs/` | `architecture.md` (specification), `STATUS.md` (what works, what was measured), `BACKTEST.md` |
+| `scripts/` | `demo-local.sh`, `demo-testnet.sh`, `summarize-run.mjs` (the summary a run ends with), `verify-testnet.sh`, `local-env.sh`, `probe-rpc-limits.mjs` (which public endpoints share a rate limit; read only), `render-charts.mjs` (the README's charts, drawn from `analysis/results`) |
+| `docs/` | `architecture.md` (specification), `STATUS.md` (what works, what was measured), `BACKTEST.md`, `PITCH.md` (the script of the talk; `PITCH.tr.md` is its Turkish original), `DEMO.md` (the script of the demo video), `assets/` (the README's screenshots and charts) |
 
 ## Commands
 
@@ -44,12 +44,12 @@ parameter properties).
 
 - **No mock data anywhere a person will see it.** Every number in the UI and the docs comes from
   the chain or from `analysis/results`. Test doubles live only under `contracts/test/utils`.
-  The page's "Kendin dene" chart is the one calculation: it applies the rule to the visitor's own
+  The page's "Try it" chart is the one calculation: it applies the rule to the visitor's own
   inputs (`web/src/lib/simulate.ts`), with the vault's band and limits read from the chain, and it
   says on the page that it is not a measurement. Do not add example figures next to it.
 - **Claims.** The floor is a target that holds while the price falls less than the documented
   bound between two rebalances. Never write that it is guaranteed, that the product is free of
-  risk, or that it is the first of its kind; the Turkish UI and README follow the same rule.
+  risk, or that it is the first of its kind; the UI and the README follow the same rule.
 - **Secrets.** `.env` is git-ignored and holds single-use testnet keys. Print addresses, never
   keys. `scripts/local-env.sh` holds anvil's public development keys and nothing else.
 - **Monad charges the gas limit, not the gas used.** Limits are the RPC's estimate plus 10%
@@ -70,8 +70,9 @@ parameter properties).
   new deployment and a new `deployments/<chainId>.json`.
 - **A test's expectation is never loosened to make it pass.** If a measured value disagrees with
   a derived bound, the bound or the contract is wrong: find out which.
-- **Language.** Code, comments, commit messages and `docs/` are English. The README, the UI, the
-  `doctor` output and `docs/PITCH.md` (the script of a talk given in Turkish) are Turkish.
+- **Language.** Everything is English: code, comments, commit messages, `docs/`, the README, the UI
+  and the `doctor` output. The one exception is `docs/PITCH.tr.md`, the Turkish original of the
+  talk's script.
 - **Commits.** One logical change per commit, conventional prefixes (`feat`, `fix`, `test`,
   `docs`, `chore`) with a scope. Run `pnpm check` first.
 

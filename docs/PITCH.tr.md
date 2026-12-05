@@ -14,7 +14,7 @@ kasadır.
 ```bash
 pnpm doctor                              # 0 hata görmeden başlama
 PHASE=prepare scripts/demo-testnet.sh    # eski pozisyonları kapatır, fiyatı başa alır, 2x/3x/4x pozisyon açar
-pnpm dev:web                             # arayüz açık, "Canlı izleme" görünür
+pnpm dev:web                             # arayüz açık, "Live" bölümü görünür
 ```
 
 Sahnede, demo anında:

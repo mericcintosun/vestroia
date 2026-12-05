@@ -32,7 +32,7 @@ services/ops/             doctor, open, close, watch (measures positions against
 analysis/                 real MON/USDT data, the backtest, scenario files for the replayer
 scripts/                  demo-local.sh, demo-testnet.sh, verify-testnet.sh
 web/                      the web app
-docs/                     this file, STATUS.md, BACKTEST.md
+docs/                     this file, STATUS.md, BACKTEST.md, WALLET.md, PITCH.md
 ```
 
 ## Mechanism
@@ -284,10 +284,10 @@ pool fee included. It also writes the scenario files the replayer plays. See `do
 
 ## Conventions
 
-- Everything on disk is English except the README, the web app and the `doctor` output, which are
-  Turkish. Solidity `0.8.28`, EVM `cancun`, custom errors, NatSpec on every external function,
-  OpenZeppelin for standard pieces, checks-effects-interactions and a reentrancy guard on every
-  state-changing external function.
+- Everything on disk is English, including the README, the web app and the `doctor` output; the
+  one exception is `docs/PITCH.tr.md`, the Turkish version of the talk. Solidity `0.8.28`, EVM
+  `cancun`, custom errors, NatSpec on every external function, OpenZeppelin for standard pieces,
+  checks-effects-interactions and a reentrancy guard on every state-changing external function.
 - Tests: `test/unit` (one behaviour per test, named `test_<Function>_<Behaviour>`), `test/fuzz`,
   `test/invariant`, `test/integration`, `test/limits` (where the floor stops holding, measured),
   `test/gas`, `test/attack`. A test's expectation is never loosened to make it pass.
