@@ -41,6 +41,9 @@ export class VirtualClock implements Clock {
   }
 }
 
+/** Tries per price update. */
+const TICK_ATTEMPTS = 2;
+
 export interface LoopParams {
   scenario: Scenario;
   engine: ReplayEngine;
@@ -66,11 +69,16 @@ export async function runReplay(params: LoopParams): Promise<void> {
     const scenarioTime = Math.min(reached, scenario.endTime);
     const targetPriceWad = priceAt(scenario.points, scenarioTime);
     stats.recordTarget(targetPriceWad);
-    try {
-      await engine.moveTo(targetPriceWad, "tick", { scenarioTime: new Date(scenarioTime * 1000).toISOString() });
-    } catch (error) {
-      // A failed swap must not end the replay; the next tick recomputes from fresh reserves.
-      logger.error("tick failed", { error: error instanceof Error ? error.message : String(error), scenarioTime });
+    // A failed swap must not end the replay, and it must not drop the price update either: a
+    // dropped update turns two steps into one step twice the size. The second try plans again
+    // from fresh reserves.
+    for (let attempt = 1; attempt <= TICK_ATTEMPTS; attempt++) {
+      try {
+        await engine.moveTo(targetPriceWad, "tick", { scenarioTime: new Date(scenarioTime * 1000).toISOString() });
+        break;
+      } catch (error) {
+        logger.error("tick failed", { error: error instanceof Error ? error.message : String(error), scenarioTime, attempt });
+      }
     }
     if (reached >= scenario.endTime) return;
 
