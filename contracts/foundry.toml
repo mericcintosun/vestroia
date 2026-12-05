@@ -1,0 +1,48 @@
+[profile.default]
+src = "src"
+test = "test"
+script = "script"
+out = "out"
+libs = ["lib"]
+solc = "0.8.28"
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 10_000
+# Monad allows 128 KB contracts; the one-transaction Bootstrap carries the creation code of every
+# other contract, so tests and scripts must not enforce Ethereum's 24 KB limit.
+code_size_limit = 131072
+fs_permissions = [
+    { access = "read-write", path = "./deployments" },
+    { access = "read", path = "./out" },
+    { access = "read", path = "./test/fixtures" },
+]
+gas_reports = ["VestroiaVault", "ConstantProductPool"]
+
+[profile.default.fuzz]
+runs = 512
+
+[profile.default.invariant]
+runs = 64
+depth = 64
+fail_on_revert = false
+
+# `FOUNDRY_PROFILE=deep forge test` before a release.
+[profile.deep.fuzz]
+runs = 10_000
+
+[profile.deep.invariant]
+runs = 256
+depth = 128
+
+[rpc_endpoints]
+local = "http://127.0.0.1:8545"
+monad_testnet = "https://testnet-rpc.monad.xyz"
+monad = "https://rpc.monad.xyz"
+
+[fmt]
+line_length = 120
+tab_width = 4
+bracket_spacing = true
+int_types = "long"
+quote_style = "double"
+number_underscore = "thousands"
