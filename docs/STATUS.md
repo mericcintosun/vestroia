@@ -14,7 +14,7 @@ named next to it.
 | Ops tools | `doctor`, `open`, `close`, `watch`. |
 | End-to-end scripts | `pnpm demo:local` (anvil at 0.3 s blocks) and `pnpm demo:testnet`. |
 | Backtest | `pnpm backtest` regenerates `analysis/results` from the committed data. |
-| Web app | `pnpm dev:web`: live watch of every position, event feed, open and manage a position, history chart, backtest table. |
+| Web app | `pnpm dev:web`: one page. An introduction (what the vault does in four steps, and a chart the visitor drives with a floor, a multiplier and a price fall: a calculation of the rule, labelled as such), then live watch of every position, event feed, history chart, open and manage a position, backtest table. |
 
 ## The scenario
 
@@ -185,6 +185,9 @@ Found by the project's own fuzz, invariant, limit and attack suites and by code 
   integration with a live venue yet (the vault trades with anything that implements
   `ISpotMarket`).
 - No incentive for third-party keepers: the keeper pays its own gas.
+- The wallet flow script was last run before the page's introduction sections were added (the
+  components that send transactions were not changed): running it again moves the pool price,
+  which was left alone because positions were prepared for a presentation.
 - No test drives the web app with a real browser wallet (MetaMask, Rabby): the wallet flows are
   exercised with a scripted provider (see Tests), and that script is run by hand, not by
   `pnpm check`. The page's reads are checked against the chain with

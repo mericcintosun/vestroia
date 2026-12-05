@@ -44,6 +44,9 @@ parameter properties).
 
 - **No mock data anywhere a person will see it.** Every number in the UI and the docs comes from
   the chain or from `analysis/results`. Test doubles live only under `contracts/test/utils`.
+  The page's "Kendin dene" chart is the one calculation: it applies the rule to the visitor's own
+  inputs (`web/src/lib/simulate.ts`), with the vault's band and limits read from the chain, and it
+  says on the page that it is not a measurement. Do not add example figures next to it.
 - **Claims.** The floor is a target that holds while the price falls less than the documented
   bound between two rebalances. Never write that it is guaranteed, that the product is free of
   risk, or that it is the first of its kind; the Turkish UI and README follow the same rule.

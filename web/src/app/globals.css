@@ -14,7 +14,7 @@
   --color-risk: #f5a524;
   --color-breach: #f04438;
   --color-floor: #e6e9f2;
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
 }
 
@@ -22,6 +22,13 @@ html {
   background: var(--color-ink);
   color: var(--color-text);
   color-scheme: dark;
+  scroll-behavior: smooth;
+  /* The header is sticky: a link to a section must not land underneath it. */
+  scroll-padding-top: 5.5rem;
+}
+
+::selection {
+  background: rgb(131 110 249 / 0.4);
 }
 
 body {
@@ -79,4 +86,46 @@ body {
 
 input[type="range"] {
   accent-color: #836ef9;
+}
+
+/* The sliders of the "try it" chart: a filled track (--fill is set per input) and a round thumb. */
+.vx-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--color-accent) var(--fill, 50%), var(--color-rule) var(--fill, 50%));
+  outline: none;
+  cursor: pointer;
+}
+.vx-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 5px solid var(--color-accent);
+  box-shadow: 0 2px 12px rgb(131 110 249 / 0.55);
+  transition: transform 0.15s ease;
+}
+.vx-range::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+.vx-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 5px solid var(--color-accent);
+  box-shadow: 0 2px 12px rgb(131 110 249 / 0.55);
+}
+.vx-range:focus-visible {
+  box-shadow: 0 0 0 4px rgb(131 110 249 / 0.3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }

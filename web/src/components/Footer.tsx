@@ -1,3 +1,5 @@
+import Image from "next/image";
+import taban from "@/assets/brand/taban-sit.png";
 import { explorerAddress } from "@/lib/chain.ts";
 import { deployment } from "@/lib/deployment.ts";
 
@@ -34,6 +36,18 @@ export function Footer() {
           <li>Havuzun derinliğine göre fazla büyük bir işlem, piyasa fiyatı TWAP sınırına dönene kadar bekler.</li>
           <li>Kasanın sahibi yoktur, ayarları değiştirilemez; fonları yalnızca pozisyon sahibi çekebilir, dengelemeyi ise herkes tetikleyebilir.</li>
         </ul>
+      </div>
+      <div className="flex flex-wrap items-end justify-between gap-6 border-t border-rule pt-8 lg:col-span-2">
+        <div className="flex items-end gap-4">
+          <Image src={taban} alt="Taban, Vestroia'nın maskotu" className="h-24 w-auto" sizes="96px" />
+          <p className="pb-2 text-sm text-muted">
+            <span className="block font-semibold text-text">Taban nöbette.</span>
+            Vestroia, Monad Blitz Antalya için yapıldı.
+          </p>
+        </div>
+        <a href="https://github.com/mericcintosun/vestroia" target="_blank" rel="noreferrer" className="rounded-lg border border-rule bg-panel px-4 py-2.5 text-sm font-semibold text-text transition hover:border-accent/60">
+          Kaynak kod (GitHub)
+        </a>
       </div>
     </footer>
   );

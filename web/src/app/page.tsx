@@ -6,8 +6,11 @@ import { Footer } from "@/components/Footer.tsx";
 import { Header } from "@/components/Header.tsx";
 import { Hero } from "@/components/Hero.tsx";
 import { HistoryChart } from "@/components/HistoryChart.tsx";
+import { HowItWorks } from "@/components/HowItWorks.tsx";
 import { LiveWatch } from "@/components/LiveWatch.tsx";
 import { PositionPanel } from "@/components/PositionPanel.tsx";
+import { Simulator } from "@/components/Simulator.tsx";
+import { VaultStats } from "@/components/VaultStats.tsx";
 
 // The backtest table is rendered from the generated summary at build time; only the headline band
 // is sent to the browser.
@@ -27,9 +30,12 @@ const runs: BacktestRun[] = summary.runs
 
 export default function Page() {
   return (
-    <main className="mx-auto max-w-[1480px] px-6 py-6 lg:px-10">
+    <main className="mx-auto max-w-[1480px] px-6 pb-6 lg:px-10">
       <Header />
       <Hero />
+      <HowItWorks />
+      <Simulator />
+      <VaultStats />
       <LiveWatch />
       <div className="grid gap-x-8 xl:grid-cols-[1.15fr_1fr]">
         <HistoryChart />
