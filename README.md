@@ -26,7 +26,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/assets/vestroia-demo.mp4"><b>▶ Watch the two-minute demo</b></a><br>
+  <a href="docs/assets/vestroia-demo.mp4"><b>▶ Watch the one-minute demo</b></a><br>
   <sub>Recorded on the deployed page during a replay on Monad testnet. Script and the measured run: <a href="docs/DEMO.md">docs/DEMO.md</a></sub>
 </p>
 
