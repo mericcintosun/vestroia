@@ -9,10 +9,22 @@
   },
   "packageManager": "pnpm@10.20.0",
   "scripts": {
+    "build": "cd contracts && forge build",
+    "test": "pnpm test:contracts && pnpm test:ts",
+    "test:contracts": "cd contracts && forge test",
+    "test:ts": "pnpm -r --if-present test",
     "typecheck": "pnpm -r --if-present typecheck",
-    "test": "pnpm -r --if-present test",
+    "check": "cd contracts && forge fmt --check && forge lint && cd .. && pnpm typecheck && pnpm test",
     "abi:sync": "pnpm --filter @vestroia/core abi:sync",
+    "doctor": "node services/ops/src/doctor.ts",
     "keeper": "node services/keeper/src/main.ts",
-    "replayer": "node services/replayer/src/main.ts"
+    "replayer": "node services/replayer/src/main.ts",
+    "open": "node services/ops/src/open.ts",
+    "close": "node services/ops/src/close.ts",
+    "watch": "node services/ops/src/watch.ts",
+    "backtest": "pnpm --filter @vestroia/analysis backtest",
+    "demo:local": "scripts/demo-local.sh",
+    "demo:testnet": "scripts/demo-testnet.sh",
+    "verify:testnet": "scripts/verify-testnet.sh"
   }
 }
