@@ -51,7 +51,7 @@ library CppiMath {
     /// @notice Value a position at `priceWad` and decide the trade that restores its target exposure.
     /// @dev A trade is planned when the exposure is at least `bandBps` OF THE TARGET away from the
     ///      target. The band is relative to the target, not to the position's value, on purpose: it
-    ///      guarantees `exposure < (1 + band) * multiplier * cushion` for every position left inside
+    ///      keeps `exposure < (1 + band) * multiplier * cushion` for every position left inside
     ///      its band, however small the cushion has become, which is what bounds the price fall the
     ///      floor survives between two checks to `1 / ((1 + band) * multiplier)`. A band measured
     ///      against the value would let the exposure exceed what a nearly exhausted cushion can bear.

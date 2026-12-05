@@ -34,6 +34,7 @@ contract VestroiaVault is IVestroiaVault, ReentrancyGuard {
     uint256 private constant MAX_FLOOR_BPS = 9900;
     uint256 private constant MIN_MULTIPLIER_WAD = 1e18;
     uint256 private constant MAX_MULTIPLIER_WAD = 10e18;
+    uint256 private constant HISTORY_CAPACITY = 512;
 
     /// @inheritdoc IVestroiaVault
     ISpotMarket public immutable override market;
@@ -68,6 +69,8 @@ contract VestroiaVault is IVestroiaVault, ReentrancyGuard {
     /// @dev A position exists exactly when its multiplier is non-zero.
     mapping(address account => Position) private _positions;
     EnumerableSet.AddressSet private _accounts;
+    /// @dev Ring buffer per account; slot `checkpointCount % HISTORY_CAPACITY` is written next.
+    mapping(address account => Checkpoint[HISTORY_CAPACITY]) private _history;
 
     constructor(Config memory config) {
         ISpotMarket market_ = config.market;
@@ -127,14 +130,17 @@ contract VestroiaVault is IVestroiaVault, ReentrancyGuard {
             principal: amount.toUint128(),
             multiplierWad: multiplierWad,
             floorBps: floorBps,
-            lastRebalanceBlock: 0
+            lastRebalanceBlock: 0,
+            checkpointCount: 0
         });
         _accounts.add(msg.sender);
         totalSafe += amount;
         emit Opened(msg.sender, amount, floorBps, multiplierWad, floor);
 
         IERC20(safeAsset).safeTransferFrom(msg.sender, address(this), amount);
-        _rebalance(msg.sender, market.twapPrice(twapWindow));
+        uint256 priceWad = market.twapPrice(twapWindow);
+        _rebalance(msg.sender, priceWad);
+        _checkpoint(msg.sender, priceWad);
     }
 
     /// @inheritdoc IVestroiaVault
@@ -150,7 +156,9 @@ contract VestroiaVault is IVestroiaVault, ReentrancyGuard {
         emit Deposited(msg.sender, amount, floor);
 
         IERC20(safeAsset).safeTransferFrom(msg.sender, address(this), amount);
-        _rebalance(msg.sender, market.twapPrice(twapWindow));
+        uint256 priceWad = market.twapPrice(twapWindow);
+        _rebalance(msg.sender, priceWad);
+        _checkpoint(msg.sender, priceWad);
     }
 
     /// @inheritdoc IVestroiaVault
@@ -202,13 +210,16 @@ contract VestroiaVault is IVestroiaVault, ReentrancyGuard {
 
         // A higher floor means a smaller cushion, so the position usually has to de-risk now.
         _rebalance(msg.sender, priceWad);
+        _checkpoint(msg.sender, priceWad);
     }
 
     // ------------------------------------------------------- permissionless
 
     /// @inheritdoc IVestroiaVault
     function rebalance(address account) external nonReentrant returns (bool executed) {
-        return _rebalance(account, market.twapPrice(twapWindow));
+        uint256 priceWad = market.twapPrice(twapWindow);
+        executed = _rebalance(account, priceWad);
+        if (executed) _checkpoint(account, priceWad);
     }
 
     /// @inheritdoc IVestroiaVault
@@ -216,7 +227,10 @@ contract VestroiaVault is IVestroiaVault, ReentrancyGuard {
     function rebalanceMany(address[] calldata accounts) external nonReentrant returns (uint256 executed) {
         uint256 priceWad = market.twapPrice(twapWindow);
         for (uint256 i; i < accounts.length; ++i) {
-            if (_rebalance(accounts[i], priceWad)) ++executed;
+            if (_rebalance(accounts[i], priceWad)) {
+                _checkpoint(accounts[i], priceWad);
+                ++executed;
+            }
         }
     }
 
@@ -285,6 +299,24 @@ contract VestroiaVault is IVestroiaVault, ReentrancyGuard {
         }
     }
 
+    /// @inheritdoc IVestroiaVault
+    function historyCapacity() external pure returns (uint256) {
+        return HISTORY_CAPACITY;
+    }
+
+    /// @inheritdoc IVestroiaVault
+    function historyOf(address account, uint256 maxCount) external view returns (Checkpoint[] memory points) {
+        uint256 written = _positions[account].checkpointCount;
+        uint256 count = Math.min(Math.min(written, HISTORY_CAPACITY), maxCount);
+        points = new Checkpoint[](count);
+
+        Checkpoint[HISTORY_CAPACITY] storage ring = _history[account];
+        uint256 oldest = written - count;
+        for (uint256 i; i < count; ++i) {
+            points[i] = ring[(oldest + i) % HISTORY_CAPACITY];
+        }
+    }
+
     // ------------------------------------------------------------ internals
 
     /// @dev Returns false instead of reverting whenever there is nothing to do, so a batch is never
@@ -340,6 +372,30 @@ contract VestroiaVault is IVestroiaVault, ReentrancyGuard {
             position.floor
         );
         return true;
+    }
+
+    /// @dev Appends one point to the account's history ring. Display data only: nothing reads it
+    ///      back, so the price and the value saturate instead of reverting, and the block fields
+    ///      are truncated to their widths (2106 for the timestamp) for the same reason.
+    function _checkpoint(address account, uint256 priceWad) private {
+        Position storage position = _positions[account];
+        uint256 exposure = CppiMath.toSafe(position.riskBalance, priceWad, priceScale);
+        uint256 value = uint256(position.safeBalance) + exposure;
+        uint32 count = position.checkpointCount;
+
+        // forge-lint: disable-start(unsafe-typecast)
+        _history[account][count % HISTORY_CAPACITY] = Checkpoint({
+            timestamp: uint32(block.timestamp),
+            blockNumber: uint40(block.number),
+            priceWad: uint80(Math.min(priceWad, type(uint80).max)),
+            value: uint88(Math.min(value, type(uint88).max)),
+            exposureBps: value == 0 ? 0 : uint16(exposure * BPS / value)
+        });
+        // forge-lint: disable-end(unsafe-typecast)
+        unchecked {
+            // 2^32 is a multiple of the capacity, so the ring index stays continuous across a wrap.
+            position.checkpointCount = count + 1;
+        }
     }
 
     /// @dev Removes `shareBps` of a position from the books and returns what that share holds.

@@ -35,6 +35,7 @@ interface IVestroiaVault {
         uint64 multiplierWad; // exposure multiplier (1e18 = 1x)
         uint16 floorBps; // floor as a share of deposits, in basis points
         uint64 lastRebalanceBlock; // block of the last executed rebalance (0 = never)
+        uint32 checkpointCount; // history points written since the position was opened
     }
 
     /// @notice What rebalance() would do for a position right now.
@@ -61,6 +62,19 @@ interface IVestroiaVault {
         Action action; // trade direction rebalance() would take now (None = inside the band)
         uint256 amountIn; // amount of the input token that trade would use (0 when None)
         bool floorBreached; // value < floor: the price gapped by more than 1/multiplier between rebalances
+    }
+
+    /// @notice One point of a position's on-chain history, packed into a single storage slot.
+    ///         Written when a position is opened, added to, has its gains locked, and after every
+    ///         executed rebalance, so a chart needs neither an indexer nor a log scan.
+    /// @dev Display data only: nothing in the vault reads it back. `priceWad` and `value` saturate
+    ///      at their type's maximum instead of reverting.
+    struct Checkpoint {
+        uint32 timestamp; // block timestamp, seconds
+        uint40 blockNumber;
+        uint80 priceWad; // valuation price (TWAP) of the transaction that wrote the point
+        uint88 value; // position value at that price, in safe-asset units
+        uint16 exposureBps; // share of the value held in the risk asset
     }
 
     // --------------------------------------------------------------- events
@@ -161,6 +175,13 @@ interface IVestroiaVault {
     /// @notice Keeper helper: the accounts at indexes [start, start + count) for which
     ///         needsRebalance() is true.
     function accountsPending(uint256 start, uint256 count) external view returns (address[] memory);
+
+    /// @notice Number of checkpoints kept per position; older ones are overwritten.
+    function historyCapacity() external view returns (uint256);
+
+    /// @notice The most recent checkpoints of `account`, oldest first: at most `maxCount`, and at
+    ///         most historyCapacity(). Empty for an account without a position.
+    function historyOf(address account, uint256 maxCount) external view returns (Checkpoint[] memory);
 
     /// @notice Sum of all positions' safe-asset balances.
     function totalSafe() external view returns (uint256);
