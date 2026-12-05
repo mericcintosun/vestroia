@@ -9,6 +9,7 @@
   },
   "packageManager": "pnpm@10.20.0",
   "scripts": {
+    "deps:contracts": "scripts/install-contract-deps.sh",
     "build": "cd contracts && forge build",
     "test": "pnpm test:contracts && pnpm test:ts",
     "test:contracts": "cd contracts && forge test",
@@ -25,6 +26,8 @@
     "backtest": "pnpm --filter @vestroia/analysis backtest",
     "demo:local": "scripts/demo-local.sh",
     "demo:testnet": "scripts/demo-testnet.sh",
-    "verify:testnet": "scripts/verify-testnet.sh"
+    "verify:testnet": "scripts/verify-testnet.sh",
+    "dev:web": "pnpm --filter @vestroia/web dev",
+    "build:web": "pnpm --filter @vestroia/web build"
   }
 }
