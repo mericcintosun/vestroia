@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Environment for a local anvil chain. Source it: `. scripts/local-env.sh`.
+# The keys below are anvil's public, well-known development keys. They hold nothing anywhere
+# else and must never be used on a real network. Variables set here win over the .env file.
+
+export CHAIN_ID=31337
+export RPC_URL="${LOCAL_RPC_URL:-http://127.0.0.1:8545}"
+export WS_URL=""
+
+export DEPLOYER_PRIVATE_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
+export OPERATOR_PRIVATE_KEY=0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d
+export OPERATOR_ADDRESS=0x70997970C51812dc3A010C7d01b50e0d17dc79C8
+export KEEPER_PRIVATE_KEY=0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a
+export USER_PRIVATE_KEY=0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6
+export USER2_PRIVATE_KEY=0x47e179ec197488593b187f80a00eb0da91f1b9d0b13f8733639f19c30a34926a
+export USER3_PRIVATE_KEY=0x8b3a350cf5c34c9194ca85829a2df0ec3153be0318b5e2d3348e872092edffba
+export USER4_PRIVATE_KEY=0x92db14e403b83dfe3df233f83dfa3a0d7096f21ca9b0d6d6b8d88b2b4ec1564e
+export USER5_PRIVATE_KEY=0x4bbbf85ce3377467afe5d46f804f221813b2bb87f24d81f60f1fcdbf7cbf4356
+export USER6_PRIVATE_KEY=0xdbda1821b80551c9d65939329250298aa3472ba22feea921c0cf5d620ea67b97
