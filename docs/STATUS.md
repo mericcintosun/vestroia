@@ -152,6 +152,15 @@ At the testnet's 102 gwei, rebalancing one position in a batch of 50 costs about
 Contracts: 296 tests in 28 suites. `FOUNDRY_PROFILE=deep forge test` runs the fuzz suites with
 10,000 runs and the invariant suites with 256 runs of depth 128.
 
+The page's wallet flows are exercised on testnet by `pnpm --filter @vestroia/web e2e:wallet`,
+which is not part of `pnpm check` because it sends transactions. It drives the real page in a
+headless browser, with a scripted provider signing in place of a browser wallet: connect, close
+the open position, faucet, approve, open, rebalance, lock gains, approve, deposit, withdraw half,
+withdraw the rest in kind. Run on 2026-12-05 with the second demo account: 10 of 10 transactions
+succeeded (blocks 85508017 to 85508120) and the page logged no error. An earlier run of the same
+steps with the third demo account also sent 10 transactions, all successful (blocks 85505802 to
+85505902).
+
 ## Review findings and what was done about them
 
 Found by the project's own fuzz, invariant, limit and attack suites and by code review on the day.
@@ -176,6 +185,7 @@ Found by the project's own fuzz, invariant, limit and attack suites and by code 
   integration with a live venue yet (the vault trades with anything that implements
   `ISpotMarket`).
 - No incentive for third-party keepers: the keeper pays its own gas.
-- The web app's wallet flows (connect, faucet, open, deposit, lock gains, withdraw) have no
-  automated tests. Its reads are checked against the chain with
+- No test drives the web app with a real browser wallet (MetaMask, Rabby): the wallet flows are
+  exercised with a scripted provider (see Tests), and that script is run by hand, not by
+  `pnpm check`. The page's reads are checked against the chain with
   `pnpm --filter @vestroia/web check:reads`.

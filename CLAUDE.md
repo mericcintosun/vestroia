@@ -16,6 +16,7 @@ contract.
 | `services/replayer/` | Moves the pool price along a recorded scenario (testnet has no MON market of its own) |
 | `services/ops/` | `doctor` (environment check, Turkish output), `open`, `close`, `watch` (measures positions against their floors) |
 | `analysis/` | Real MON/USDT data, the backtest, and the scenario files the replayer plays |
+| `web/` | Next.js app with the Turkish UI: watches the vault and its positions live, opens and manages a position from a browser wallet. `scripts/sync.mjs` copies the ABIs, the testnet deployment and the backtest summary into `src/generated/`; `scripts/check-reads.ts` compares the page's reads with the chain; `scripts/e2e-wallet.mjs` drives the wallet flows through the page on testnet (sends transactions, run by hand) |
 | `scripts/` | `demo-local.sh`, `demo-testnet.sh`, `summarize-run.mjs` (the summary a run ends with), `verify-testnet.sh`, `local-env.sh`, `probe-rpc-limits.mjs` (which public endpoints share a rate limit; read only) |
 | `docs/` | `architecture.md` (specification), `STATUS.md` (what works, what was measured), `BACKTEST.md` |
 
@@ -31,6 +32,7 @@ pnpm demo:local              # whole system on anvil: deploy, open, replay, repo
 pnpm doctor                  # checks RPC, deployment, roles, key balances for the chain in .env
 pnpm demo:testnet            # the same run against the Monad testnet deployment (costs test MON)
 pnpm backtest                # regenerates analysis/results from the committed data
+pnpm dev:web                 # the web app on localhost:3000, reading the testnet deployment
 ```
 
 Node 24 runs the TypeScript sources directly (type stripping): there is no build step, and

@@ -11,7 +11,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit -p .",
     "test": "node --test \"src/lib/*.test.ts\"",
-    "check:reads": "node scripts/check-reads.ts"
+    "check:reads": "node scripts/check-reads.ts",
+    "e2e:wallet": "node scripts/e2e-wallet.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",
