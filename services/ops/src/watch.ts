@@ -9,7 +9,7 @@
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { poolAbi, repoPath, stringifyLine, testTokenAbi, vaultAbi } from "@vestroia/core";
-import { getAddress, isAddress, multicall3Abi } from "viem";
+import { getAddress, isAddress } from "viem";
 import type { Address } from "viem";
 import { loadContext, needsDeploylessMulticall } from "./context.ts";
 import { formatBps, formatChange, formatFixed, table } from "./format.ts";
@@ -26,6 +26,11 @@ interface PositionView {
   lastRebalanceBlock: bigint;
   checkpointCount: number;
 }
+
+/** Multicall3 reports the block its own call runs in; viem's bundled ABI carries aggregate3 only. */
+const blockNumberAbi = [
+  { type: "function", name: "getBlockNumber", stateMutability: "view", inputs: [], outputs: [{ name: "blockNumber", type: "uint256" }] },
+] as const;
 
 interface Watched {
   tracker: PositionTracker;
@@ -88,6 +93,7 @@ async function main(): Promise<void> {
   let knownAccountCount = -1n;
   let lastBlock = -1n;
   let failedSamples = 0;
+  let lastError: string | undefined;
   const startedAt = Date.now();
 
   const listAccounts = async (count: bigint, blockNumber: bigint): Promise<Address[]> => {
@@ -114,7 +120,7 @@ async function main(): Promise<void> {
       results = (await publicClient.multicall({ contracts: [...head, ...positions], allowFailure: false, blockNumber: block, deployless })) as unknown[];
     } else {
       // Multicall3 reports the block its own call ran in: one request gives the state and its block.
-      const blockCall = { address: multicall3, abi: multicall3Abi, functionName: "getBlockNumber" as const };
+      const blockCall = { address: multicall3, abi: blockNumberAbi, functionName: "getBlockNumber" as const };
       const all = (await publicClient.multicall({ contracts: [...head, ...positions, blockCall], allowFailure: false })) as unknown[];
       block = all[all.length - 1] as bigint;
       if (block === lastBlock) return;
@@ -189,7 +195,7 @@ async function main(): Promise<void> {
       ]);
     }
     const elapsedMs = Date.now() - startedAt;
-    const output = { label: values.label, chainId, vault: deployment.vault, intervalMs, elapsedMs, failedSamples, market, positions: summaries };
+    const output = { label: values.label, chainId, vault: deployment.vault, intervalMs, elapsedMs, failedSamples, lastError, market, positions: summaries };
     writeFileSync(summaryFile, `${JSON.stringify(JSON.parse(stringifyLine(output)), null, 2)}\n`);
 
     const lines = [`watch "${values.label}" on chain ${chainId}: ${market?.samples ?? 0} samples in ${(elapsedMs / 1000).toFixed(1)} s, ${failedSamples} failed reads`];
@@ -200,8 +206,11 @@ async function main(): Promise<void> {
       lines.push(table(rows));
       lines.push('"below" counts samples whose spot value was under the floor; "hold" is the start value kept entirely in the risk asset; "points" are history points written (executed rebalances).');
     }
+    if (lastError !== undefined) lines.push(`last failed read: ${lastError}`);
     lines.push(`samples: ${samplesFile}`, `summary: ${summaryFile}`);
     process.stdout.write(`${lines.join("\n")}\n`);
+    // A run that measured nothing is a failure, whatever the reason.
+    if (market === undefined) process.exitCode = 1;
   };
 
   let stopping = false;
@@ -218,7 +227,8 @@ async function main(): Promise<void> {
       await sample();
     } catch (error) {
       failedSamples++;
-      if (!values.quiet) process.stderr.write(`sample failed: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}\n`);
+      lastError = error instanceof Error ? (error.message.split("\n")[0] ?? error.name) : String(error);
+      if (!values.quiet) process.stderr.write(`sample failed: ${lastError}\n`);
     }
     const wait = intervalMs - (Date.now() - tickStarted);
     if (wait > 0 && !stopping) await new Promise((resolve) => setTimeout(resolve, wait));
