@@ -18,6 +18,7 @@ import type { VaultReader } from "./pending.ts";
 
 const SUMMARY_INTERVAL_MS = 30_000;
 const POLL_INTERVAL_MS = 250;
+const ACCOUNT_COUNT_TTL_MS = 3_000;
 
 async function main(): Promise<void> {
   const { values } = parseArgs({ options: { once: { type: "boolean", default: false } } });
@@ -38,8 +39,16 @@ async function main(): Promise<void> {
   });
   await sender.init();
 
+  // The number of positions changes rarely and a new position starts at its target, so the count
+  // is re-read every few seconds instead of every block: one read per block instead of two.
+  let countCache: { at: number; value: bigint } | undefined;
   const vaultReader: VaultReader = {
-    accountCount: () => publicClient.readContract({ address: deployment.vault, abi: vaultAbi, functionName: "accountCount" }),
+    accountCount: async () => {
+      if (countCache !== undefined && Date.now() - countCache.at < ACCOUNT_COUNT_TTL_MS) return countCache.value;
+      const value = await publicClient.readContract({ address: deployment.vault, abi: vaultAbi, functionName: "accountCount" });
+      countCache = { at: Date.now(), value };
+      return value;
+    },
     accountsPending: (start, count) =>
       publicClient.readContract({ address: deployment.vault, abi: vaultAbi, functionName: "accountsPending", args: [start, count] }),
   };

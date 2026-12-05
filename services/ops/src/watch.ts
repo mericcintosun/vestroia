@@ -3,13 +3,13 @@
 //
 //   node services/ops/src/watch.ts [--accounts 0x..,0x..] [--interval-ms 300] [--duration-s 120] [--label run]
 //
-// Every sample is one multicall pinned to a block, so the prices and the balances of a sample
-// belong to the same state. Stops on SIGINT/SIGTERM or after --duration-s and prints a summary;
+// Every sample is one multicall, so the prices and the balances of a sample belong to the same
+// state, and the sample is labelled with the block that state belongs to. Stops on SIGINT/SIGTERM or after --duration-s and prints a summary;
 // samples go to logs/watch-<label>-<chainId>.jsonl, the summary next to it as .summary.json.
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { poolAbi, repoPath, stringifyLine, testTokenAbi, vaultAbi } from "@vestroia/core";
-import { getAddress, isAddress } from "viem";
+import { getAddress, isAddress, multicall3Abi } from "viem";
 import type { Address } from "viem";
 import { loadContext, needsDeploylessMulticall } from "./context.ts";
 import { formatBps, formatChange, formatFixed, table } from "./format.ts";
@@ -96,17 +96,30 @@ async function main(): Promise<void> {
     return (await publicClient.multicall({ contracts: calls, allowFailure: false, blockNumber, deployless })) as Address[];
   };
 
-  const sample = async (): Promise<void> => {
-    const block = await publicClient.getBlockNumber();
-    if (block === lastBlock) return;
+  const multicall3 = context.resolved.chain.contracts?.multicall3?.address;
 
+  const sample = async (): Promise<void> => {
+    const positions = accounts.map((account) => ({ ...vault, functionName: "positionOf" as const, args: [account] as const }));
     const head = [
       { ...pool, functionName: "spotPrice" as const },
       { ...pool, functionName: "twapPrice" as const, args: [twapWindow] as const },
       { ...vault, functionName: "accountCount" as const },
     ];
-    const positions = accounts.map((account) => ({ ...vault, functionName: "positionOf" as const, args: [account] as const }));
-    const results = (await publicClient.multicall({ contracts: [...head, ...positions], allowFailure: false, blockNumber: block, deployless })) as unknown[];
+    let block: bigint;
+    let results: unknown[];
+    if (multicall3 === undefined) {
+      // No Multicall3 on this chain (a fresh anvil): read the block number, then pin the reads to it.
+      block = await publicClient.getBlockNumber();
+      if (block === lastBlock) return;
+      results = (await publicClient.multicall({ contracts: [...head, ...positions], allowFailure: false, blockNumber: block, deployless })) as unknown[];
+    } else {
+      // Multicall3 reports the block its own call ran in: one request gives the state and its block.
+      const blockCall = { address: multicall3, abi: multicall3Abi, functionName: "getBlockNumber" as const };
+      const all = (await publicClient.multicall({ contracts: [...head, ...positions, blockCall], allowFailure: false })) as unknown[];
+      block = all[all.length - 1] as bigint;
+      if (block === lastBlock) return;
+      results = all;
+    }
     const spotWad = results[0] as bigint;
     const twapWad = results[1] as bigint;
     const accountCount = results[2] as bigint;
