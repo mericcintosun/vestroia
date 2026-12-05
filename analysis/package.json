@@ -1,0 +1,14 @@
+{
+  "name": "@vestroia/analysis",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Real MON/USDT market data, CPPI backtest and replayer scenarios",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "fetch": "node src/fetch.ts",
+    "backtest": "node src/backtest.ts",
+    "scenarios": "node src/scenarios.ts",
+    "test": "node --test"
+  }
+}
