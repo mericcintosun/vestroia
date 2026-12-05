@@ -17,7 +17,7 @@ export function loadContext(): OpsContext {
   const base = readBaseEnv(env);
   env.assertValid();
   const resolved = resolveBaseChain(base);
-  return { chainId: base.chainId, resolved, deployment: loadDeployment(base.chainId), publicClient: createReadClient(resolved), env };
+  return { chainId: base.chainId, resolved, deployment: loadDeployment(base.chainId), publicClient: createReadClient(resolved, { aggregateReads: true }), env };
 }
 
 /** viem's deployless multicall works on chains without Multicall3 (a fresh anvil). */

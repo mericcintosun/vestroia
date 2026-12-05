@@ -205,7 +205,7 @@ async function main(): Promise<void> {
   const base = readBaseEnv(env);
   env.assertValid();
   const resolved = resolveBaseChain(base);
-  const client = createReadClient(resolved);
+  const client = createReadClient(resolved, { aggregateReads: true });
   process.stdout.write(`Vestroia doktor: zincir ${base.chainId} (${resolved.chain.name})\n`);
 
   let gasPrice = 0n;
