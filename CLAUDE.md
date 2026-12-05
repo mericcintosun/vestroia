@@ -17,6 +17,7 @@ contract.
 | `services/ops/` | `doctor` (environment check, Turkish output), `open`, `close`, `watch` (measures positions against their floors) |
 | `analysis/` | Real MON/USDT data, the backtest, and the scenario files the replayer plays |
 | `web/` | Next.js app with the Turkish UI: watches the vault and its positions live, opens and manages a position from a browser wallet. `scripts/sync.mjs` copies the ABIs, the testnet deployment and the backtest summary into `src/generated/`; `scripts/check-reads.ts` compares the page's reads with the chain; `scripts/e2e-wallet.mjs` drives the wallet flows through the page on testnet (sends transactions, run by hand) |
+| `brand/` | The generated originals (`source/`: mascot and illustration sheets, hero film, banner, logo sheet) and `build.mjs`, which cuts them into the web app's assets (`web/src/assets/brand`, `web/public/brand`); needs ffmpeg |
 | `scripts/` | `demo-local.sh`, `demo-testnet.sh`, `summarize-run.mjs` (the summary a run ends with), `verify-testnet.sh`, `local-env.sh`, `probe-rpc-limits.mjs` (which public endpoints share a rate limit; read only) |
 | `docs/` | `architecture.md` (specification), `STATUS.md` (what works, what was measured), `BACKTEST.md` |
 
