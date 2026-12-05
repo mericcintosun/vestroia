@@ -14,7 +14,7 @@ named next to it.
 | Ops tools | `doctor`, `open`, `close`, `watch`. |
 | End-to-end scripts | `pnpm demo:local` (anvil at 0.3 s blocks) and `pnpm demo:testnet`. |
 | Backtest | `pnpm backtest` regenerates `analysis/results` from the committed data. |
-| Web app | `pnpm dev:web`: one page. An introduction (what the vault does in four steps, and a chart the visitor drives with a floor, a multiplier and a price fall: a calculation of the rule, labelled as such), then live watch of every position, event feed, history chart, open and manage a position, backtest table. |
+| Web app | `pnpm dev:web`: one page. An introduction (what the vault does in four steps, and a chart the visitor drives with a floor, a multiplier and a price fall: a calculation of the rule, labelled as such), then live watch of every position, event feed, history chart, open and manage a position, backtest table. Deployed at https://vestroia.vercel.app; the deployed page was recorded through a whole testnet replay (blocks 85517006 to 85517235, keeper on: 16 rebalances in 14 transactions, none failed, every position above its floor) with no page error and no refused request. |
 
 ## The scenario
 
