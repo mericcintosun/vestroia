@@ -52,6 +52,21 @@ export function candidates(candles: Candle[]): Candidate[] {
   return out;
 }
 
+/** Window of `lengthSec` (whole-minute start, inside [from, to]) with the most negative return of the 1m closes. */
+function worstWindow(candles: Candle[], lengthSec: number, from: number, to: number): { startTime: number; ret: number } {
+  const byTime = new Map<number, number>();
+  for (const c of candles) byTime.set(c.time, Number(c.close));
+  let best = { startTime: from, ret: Infinity };
+  for (let s = from; s + lengthSec <= to; s += 60) {
+    const a = byTime.get(s);
+    const b = byTime.get(s + lengthSec - 60);
+    if (a === undefined || b === undefined) continue;
+    const ret = b / a - 1;
+    if (ret < best.ret) best = { startTime: s, ret };
+  }
+  return best;
+}
+
 export function pickWindows(candles: Candle[]): { windows: WindowDef[]; notes: string[] } {
   const cands = candidates(candles);
   const notes: string[] = [];
@@ -59,7 +74,11 @@ export function pickWindows(candles: Candle[]): { windows: WindowDef[]; notes: s
   const chopPool = cands.filter((c) => Math.abs(c.ret) < 0.05);
   const chop = chopPool.reduce((a, b) => (b.vol > a.vol ? b : a));
   notes.push(`${cands.length} candidate 14-day windows (start on a whole UTC hour, start >= ${iso(SEARCH_FROM)}); ${chopPool.length} of them have an absolute return below 5%.`);
-  const first = candles[0]!;
+  const unlockFrom = utc("2026-11-23T00:00:00Z");
+  const unlockTo = utc("2026-11-25T00:00:00Z");
+  const w8 = worstWindow(candles, 8 * 3600, unlockFrom, unlockTo);
+  const w4 = worstWindow(candles, 4 * 3600, unlockFrom, unlockTo);
+  const opening = candles[0]!;
   const lastC = candles[candles.length - 1]!;
   const windows: WindowDef[] = [
     {
@@ -75,6 +94,18 @@ export function pickWindows(candles: Candle[]): { windows: WindowDef[]; notes: s
       endTime: utc("2026-11-25T00:00:00Z"),
     },
     {
+      name: "unlock-crash-8h",
+      rule: `the 8-hour window (whole-minute start) inside 2026-11-23 00:00 to 2026-11-25 00:00 UTC with the most negative return of the 1m closes; return ${(w8.ret * 100).toFixed(2)}%`,
+      startTime: w8.startTime,
+      endTime: w8.startTime + 8 * 3600,
+    },
+    {
+      name: "unlock-crash-4h",
+      rule: `the 4-hour window (whole-minute start) inside 2026-11-23 00:00 to 2026-11-25 00:00 UTC with the most negative return of the 1m closes; return ${(w4.ret * 100).toFixed(2)}%`,
+      startTime: w4.startTime,
+      endTime: w4.startTime + 4 * 3600,
+    },
+    {
       name: "rally",
       rule: `the 14-day window (start on a whole UTC hour, start >= ${iso(SEARCH_FROM)}, i.e. launch day excluded) with the highest return; return ${(rally.ret * 100).toFixed(2)}%`,
       startTime: rally.startTime,
@@ -88,8 +119,8 @@ export function pickWindows(candles: Candle[]): { windows: WindowDef[]; notes: s
     },
     {
       name: "full",
-      rule: "the whole 1-minute history in data/mon-usd-1m.csv (first point is the close of the first candle after the listing, 2025-11-24 15:00 UTC; the 0.005 auction open is not used)",
-      startTime: first.time,
+      rule: "the whole 1-minute history in data/mon-usd-1m.csv (the opening point is the close of the earliest candle after the listing, 2025-11-24 15:00 UTC; the 0.005 auction open is not used)",
+      startTime: opening.time,
       endTime: lastC.time + 60,
     },
   ];

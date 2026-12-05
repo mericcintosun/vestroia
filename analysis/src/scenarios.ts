@@ -8,6 +8,8 @@ import { pickWindows } from "./windows.ts";
 const DESCRIPTIONS: Record<string, string> = {
   crash: "MON/USDT 1m closes, 2026-11-12 to 2026-11-26 UTC, around the 2026-11-24 unlock",
   "unlock-day": "MON/USDT 1m closes, 2026-11-23 to 2026-11-25 UTC, the day before and the day of the 2026-11-24 unlock",
+  "unlock-crash-8h": "MON/USDT 1m closes, the 8-hour window inside 2026-11-23 to 2026-11-25 UTC with the most negative return",
+  "unlock-crash-4h": "MON/USDT 1m closes, the 4-hour window inside 2026-11-23 to 2026-11-25 UTC with the most negative return",
   rally: "MON/USDT 1m closes, the 14-day window with the highest return in the downloaded history (launch day excluded)",
   chop: "MON/USDT 1m closes, the 14-day window with absolute return below 5% and the highest realised volatility",
 };

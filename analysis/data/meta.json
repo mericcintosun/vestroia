@@ -1,93 +1,93 @@
 {
   "files": {
     "bybit-spot-MONUSDT-1m-2025-11.csv": {
-      "firstFetchedAt": "2026-12-05T07:56:02Z",
+      "initialFetchedAt": "2026-12-05T07:56:02Z",
       "lastFetchedAt": "2026-12-05T07:56:02Z",
       "url": "https://api.bybit.com/v5/market/kline?category=spot&symbol=MONUSDT&interval=1&start=<ms>&end=<ms>&limit=1000"
     },
     "bybit-spot-MONUSDT-1m-2025-12.csv": {
-      "firstFetchedAt": "2026-12-05T07:56:02Z",
+      "initialFetchedAt": "2026-12-05T07:56:02Z",
       "lastFetchedAt": "2026-12-05T07:56:02Z",
       "url": "https://api.bybit.com/v5/market/kline?category=spot&symbol=MONUSDT&interval=1&start=<ms>&end=<ms>&limit=1000"
     },
     "bybit-spot-MONUSDT-1m-2026-01.csv": {
-      "firstFetchedAt": "2026-12-05T07:56:02Z",
+      "initialFetchedAt": "2026-12-05T07:56:02Z",
       "lastFetchedAt": "2026-12-05T07:56:02Z",
       "url": "https://api.bybit.com/v5/market/kline?category=spot&symbol=MONUSDT&interval=1&start=<ms>&end=<ms>&limit=1000"
     },
     "bybit-spot-MONUSDT-1m-2026-02.csv": {
-      "firstFetchedAt": "2026-12-05T07:56:02Z",
+      "initialFetchedAt": "2026-12-05T07:56:02Z",
       "lastFetchedAt": "2026-12-05T07:56:02Z",
       "url": "https://api.bybit.com/v5/market/kline?category=spot&symbol=MONUSDT&interval=1&start=<ms>&end=<ms>&limit=1000"
     },
     "bybit-spot-MONUSDT-1m-2026-03.csv": {
-      "firstFetchedAt": "2026-12-05T07:56:02Z",
+      "initialFetchedAt": "2026-12-05T07:56:02Z",
       "lastFetchedAt": "2026-12-05T07:56:02Z",
       "url": "https://api.bybit.com/v5/market/kline?category=spot&symbol=MONUSDT&interval=1&start=<ms>&end=<ms>&limit=1000"
     },
     "bybit-spot-MONUSDT-1m-2026-04.csv": {
-      "firstFetchedAt": "2026-12-05T07:56:02Z",
+      "initialFetchedAt": "2026-12-05T07:56:02Z",
       "lastFetchedAt": "2026-12-05T07:56:02Z",
       "url": "https://api.bybit.com/v5/market/kline?category=spot&symbol=MONUSDT&interval=1&start=<ms>&end=<ms>&limit=1000"
     },
     "bybit-spot-MONUSDT-1m-2026-05.csv": {
-      "firstFetchedAt": "2026-12-05T07:56:02Z",
+      "initialFetchedAt": "2026-12-05T07:56:02Z",
       "lastFetchedAt": "2026-12-05T07:56:02Z",
       "url": "https://api.bybit.com/v5/market/kline?category=spot&symbol=MONUSDT&interval=1&start=<ms>&end=<ms>&limit=1000"
     },
     "bybit-spot-MONUSDT-1m-2026-06.csv": {
-      "firstFetchedAt": "2026-12-05T07:56:02Z",
+      "initialFetchedAt": "2026-12-05T07:56:02Z",
       "lastFetchedAt": "2026-12-05T07:56:02Z",
       "url": "https://api.bybit.com/v5/market/kline?category=spot&symbol=MONUSDT&interval=1&start=<ms>&end=<ms>&limit=1000"
     },
     "bybit-spot-MONUSDT-1m-2026-07.csv": {
-      "firstFetchedAt": "2026-12-05T07:56:02Z",
+      "initialFetchedAt": "2026-12-05T07:56:02Z",
       "lastFetchedAt": "2026-12-05T07:56:02Z",
       "url": "https://api.bybit.com/v5/market/kline?category=spot&symbol=MONUSDT&interval=1&start=<ms>&end=<ms>&limit=1000"
     },
     "bybit-spot-MONUSDT-1m-2026-08.csv": {
-      "firstFetchedAt": "2026-12-05T07:56:02Z",
+      "initialFetchedAt": "2026-12-05T07:56:02Z",
       "lastFetchedAt": "2026-12-05T07:56:02Z",
       "url": "https://api.bybit.com/v5/market/kline?category=spot&symbol=MONUSDT&interval=1&start=<ms>&end=<ms>&limit=1000"
     },
     "bybit-spot-MONUSDT-1m-2026-09.csv": {
-      "firstFetchedAt": "2026-12-05T07:56:02Z",
+      "initialFetchedAt": "2026-12-05T07:56:02Z",
       "lastFetchedAt": "2026-12-05T07:56:02Z",
       "url": "https://api.bybit.com/v5/market/kline?category=spot&symbol=MONUSDT&interval=1&start=<ms>&end=<ms>&limit=1000"
     },
     "bybit-spot-MONUSDT-1m-2026-10.csv": {
-      "firstFetchedAt": "2026-12-05T07:56:02Z",
+      "initialFetchedAt": "2026-12-05T07:56:02Z",
       "lastFetchedAt": "2026-12-05T07:56:02Z",
       "url": "https://api.bybit.com/v5/market/kline?category=spot&symbol=MONUSDT&interval=1&start=<ms>&end=<ms>&limit=1000"
     },
     "bybit-spot-MONUSDT-1m-2026-11.csv": {
-      "firstFetchedAt": "2026-12-05T07:56:02Z",
+      "initialFetchedAt": "2026-12-05T07:56:02Z",
       "lastFetchedAt": "2026-12-05T07:56:02Z",
       "url": "https://api.bybit.com/v5/market/kline?category=spot&symbol=MONUSDT&interval=1&start=<ms>&end=<ms>&limit=1000"
     },
     "bybit-spot-MONUSDT-1m-2026-12.csv": {
-      "firstFetchedAt": "2026-12-05T07:56:02Z",
+      "initialFetchedAt": "2026-12-05T07:56:02Z",
       "lastFetchedAt": "2026-12-05T08:01:49Z",
       "url": "https://api.bybit.com/v5/market/kline?category=spot&symbol=MONUSDT&interval=1&start=<ms>&end=<ms>&limit=1000"
     },
     "bybit-spot-MONUSDT-trades-2026-11-23.csv": {
-      "firstFetchedAt": "2026-12-05T07:56:02Z",
+      "initialFetchedAt": "2026-12-05T07:56:02Z",
       "lastFetchedAt": "2026-12-05T07:56:02Z",
       "url": "https://public.bybit.com/spot/MONUSDT/MONUSDT_2026-11-23.csv.gz"
     },
     "bybit-spot-MONUSDT-trades-2026-11-24.csv": {
-      "firstFetchedAt": "2026-12-05T07:56:02Z",
+      "initialFetchedAt": "2026-12-05T07:56:02Z",
       "lastFetchedAt": "2026-12-05T07:56:02Z",
       "url": "https://public.bybit.com/spot/MONUSDT/MONUSDT_2026-11-24.csv.gz"
     },
     "bybit-spot-MONUSDT-trades-2026-11-25.csv": {
-      "firstFetchedAt": "2026-12-05T07:56:02Z",
+      "initialFetchedAt": "2026-12-05T07:56:02Z",
       "lastFetchedAt": "2026-12-05T07:56:02Z",
       "url": "https://public.bybit.com/spot/MONUSDT/MONUSDT_2026-11-25.csv.gz"
     },
     "gate-spot-MON_USDT-1m-crosscheck.csv": {
-      "firstFetchedAt": "2026-12-05T07:56:02Z",
-      "lastFetchedAt": "2026-12-05T08:01:49Z",
+      "initialFetchedAt": "2026-12-05T07:56:02Z",
+      "lastFetchedAt": "2026-12-05T08:23:08Z",
       "url": "https://api.gateio.ws/api/v4/spot/candlesticks?currency_pair=MON_USDT&interval=1m&from=<s>&to=<s>"
     }
   }

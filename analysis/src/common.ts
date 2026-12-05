@@ -53,5 +53,5 @@ export function utc(s: string): number {
 }
 
 export interface FetchMeta {
-  files: Record<string, { firstFetchedAt: string; lastFetchedAt: string; url: string }>;
+  files: Record<string, { initialFetchedAt: string; lastFetchedAt: string; url: string }>;
 }

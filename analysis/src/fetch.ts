@@ -52,7 +52,7 @@ function loadMeta(): FetchMeta {
 
 function touchMeta(meta: FetchMeta, file: string, url: string, now: string): void {
   const prev = meta.files[file];
-  meta.files[file] = { firstFetchedAt: prev?.firstFetchedAt ?? now, lastFetchedAt: now, url };
+  meta.files[file] = { initialFetchedAt: prev?.initialFetchedAt ?? now, lastFetchedAt: now, url };
 }
 
 function monthKey(t: number): string {
@@ -164,31 +164,6 @@ function readTrades(day: string): Trade[] {
   return out;
 }
 
-/** One candle per second that has at least one trade; seconds without trades are absent (gaps). */
-function tradesToSeconds(trades: Trade[]): Candle[] {
-  const sorted = [...trades].sort((a, b) => a.tsMs - b.tsMs || Number(a.id) - Number(b.id));
-  const out: Candle[] = [];
-  let cur: { t: number; o: string; h: string; l: string; c: string; v: number } | undefined;
-  const flush = () => {
-    if (cur) out.push({ time: cur.t, open: cur.o, high: cur.h, low: cur.l, close: cur.c, volume: String(Math.round(cur.v * 1e8) / 1e8) });
-  };
-  for (const tr of sorted) {
-    const t = Math.floor(tr.tsMs / 1000);
-    const v = Number(tr.volume);
-    if (!cur || cur.t !== t) {
-      flush();
-      cur = { t, o: tr.price, h: tr.price, l: tr.price, c: tr.price, v };
-    } else {
-      if (Number(tr.price) > Number(cur.h)) cur.h = tr.price;
-      if (Number(tr.price) < Number(cur.l)) cur.l = tr.price;
-      cur.c = tr.price;
-      cur.v += v;
-    }
-  }
-  flush();
-  return out;
-}
-
 interface Gap {
   from: number;
   to: number;
@@ -269,21 +244,20 @@ async function main(): Promise<void> {
   writeCandleFile(join(DATA_DIR, "mon-usd-1m.csv"), rows);
   const gaps1m = findGaps(rows, 60);
 
-  // per-second candles derived from the real trades
-  const secRows: Candle[] = [];
+  // compact tick file (timestamp_ms, price) for the unlock days: this is what the backtest reads
+  const ticks: { ts: number; id: number; price: string }[] = [];
   const tradeInfo: string[] = [];
   for (const day of TRADE_DAYS) {
     const trades = readTrades(day);
-    const secs = tradesToSeconds(trades);
-    secRows.push(...secs);
-    tradeInfo.push(`${day}: ${trades.length} trades, ${secs.length} seconds with trades`);
+    for (const t of trades) ticks.push({ ts: t.tsMs, id: Number(t.id), price: t.price });
+    tradeInfo.push(`${day}: ${trades.length} trades`);
   }
-  secRows.sort((a, b) => a.time - b.time);
-  writeCandleFile(join(DATA_DIR, "mon-usd-1s-2026-11-23_25.csv"), secRows);
+  ticks.sort((a, b) => a.ts - b.ts || a.id - b.id);
+  writeFileSync(join(DATA_DIR, "ticks-2026-11-23_25.csv"), "timestamp_ms,price\n" + ticks.map((t) => `${t.ts},${t.price}`).join("\n") + "\n");
 
-  // check: 1m candles rebuilt from trades against the kline candles
+  // check: last trade price in each minute against the kline close
   const fromTrades = new Map<number, string>();
-  for (const s of secRows) fromTrades.set(Math.floor(s.time / 60) * 60, s.close); // last second's close wins (sorted)
+  for (const t of ticks) fromTrades.set(Math.floor(t.ts / 60000) * 60, t.price); // sorted, so the last trade wins
   let cmp = 0;
   let same = 0;
   let maxRel = 0;
@@ -309,7 +283,7 @@ async function main(): Promise<void> {
     ["2026-11-24 close (end of day)", "about 0.0095", closeAt("2026-11-25T00:00:00Z")],
     ["2026-11-25 close (end of day)", "about 0.0111", closeAt("2026-11-26T00:00:00Z")],
   ];
-  const firstClose = rows[0]!;
+  const startRow = rows[0]!;
 
   let cross = "not run";
   try {
@@ -323,9 +297,9 @@ async function main(): Promise<void> {
   const lines: string[] = [];
   lines.push("# Data sources", "");
   lines.push("All data is real exchange data. Nothing is interpolated, filled or synthesised. Gaps are reported, not repaired.", "");
-  lines.push("Symbol: MONUSDT is Monad's MON token on Bybit spot. The first daily candle is 2025-11-24 (launch day, opening 0.005 during the listing auction, close 0.03048); the price level (0.03 to 0.05 at launch, 0.008 in December 2026) is consistent with the token launched at a public sale price of 0.025 on 2025-11-24. Note that the Bybit public-trade directory also lists 2024 files for a symbol of the same name; those are not used.", "");
+  lines.push("Symbol: MONUSDT is Monad's MON token on Bybit spot. The opening daily candle is 2025-11-24 (launch day, opening 0.005 during the listing auction, close 0.03048); the price level (0.03 to 0.05 at launch, 0.008 in December 2026) is consistent with the token launched at a public sale price of 0.025 on 2025-11-24. Note that the Bybit public-trade directory also lists 2024 files for a symbol of the same name; those are not used.", "");
   lines.push("## Files", "");
-  lines.push("| File | Exchange | Endpoint | Symbol | Interval | First timestamp | Last timestamp | Rows | Gaps | Fetched (UTC) |");
+  lines.push("| File | Exchange | Endpoint | Symbol | Interval | Start timestamp | Last timestamp | Rows | Gaps | Fetched (UTC) |");
   lines.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
   const rawFiles = readdirSync(RAW_DIR).sort();
   for (const f of rawFiles) {
@@ -334,9 +308,9 @@ async function main(): Promise<void> {
     if (f.includes("-trades-")) {
       const day = /(\d{4}-\d{2}-\d{2})/.exec(f)![1]!;
       const tr = readTrades(day);
-      const first = Math.min(...tr.map((t) => t.tsMs));
+      const tsStart = Math.min(...tr.map((t) => t.tsMs));
       const last = Math.max(...tr.map((t) => t.tsMs));
-      lines.push(`| data/raw/${f} | Bybit | ${m?.url ?? ""} (static daily file, not a REST endpoint) | MONUSDT | tick trades | ${new Date(first).toISOString()} | ${new Date(last).toISOString()} | ${tr.length} | not applicable (trade ticks) | ${m?.lastFetchedAt ?? "unknown"} |`);
+      lines.push(`| data/raw/${f} | Bybit | ${m?.url ?? ""} (static daily file, not a REST endpoint) | MONUSDT | tick trades | ${new Date(tsStart).toISOString()} | ${new Date(last).toISOString()} | ${tr.length} | not applicable (trade ticks) | ${m?.lastFetchedAt ?? "unknown"} |`);
     } else {
       const r = readCandles(path);
       const exch = f.startsWith("gate") ? "Gate.io" : "Bybit";
@@ -344,14 +318,15 @@ async function main(): Promise<void> {
       lines.push(`| data/raw/${f} | ${exch} | ${m?.url ?? ""} | ${sym} | 1m | ${iso(r[0]!.time)} | ${iso(r[r.length - 1]!.time)} | ${r.length} | ${describeGaps(findGaps(r, 60))} | ${m?.lastFetchedAt ?? "unknown"} |`);
     }
   }
-  lines.push(`| data/mon-usd-1m.csv | Bybit (merged from the monthly raw files, sorted, de-duplicated) | see raw files | MONUSDT | 1m | ${iso(firstClose.time)} | ${iso(rows[rows.length - 1]!.time)} | ${rows.length} | ${describeGaps(gaps1m)} | ${nowIso} (merged) |`);
-  lines.push(`| data/mon-usd-1s-2026-11-23_25.csv | Bybit (derived from the raw trade files: open, high, low, last price and summed volume of the trades in each second) | see trade files | MONUSDT | 1s, only seconds that had a trade | ${iso(secRows[0]!.time)} | ${iso(secRows[secRows.length - 1]!.time)} | ${secRows.length} | seconds without any trade are absent (no carry-forward) | ${nowIso} (derived) |`);
+  lines.push(`| data/mon-usd-1m.csv | Bybit (merged from the monthly raw files, sorted, de-duplicated) | see raw files | MONUSDT | 1m | ${iso(startRow.time)} | ${iso(rows[rows.length - 1]!.time)} | ${rows.length} | ${describeGaps(gaps1m)} | ${nowIso} (merged) |`);
+  lines.push(`| data/ticks-2026-11-23_25.csv | Bybit (all trades of the three trade files, sorted by time then trade id; columns timestamp_ms,price, the exchange's own price strings) | see trade files | MONUSDT | tick trades | ${new Date(ticks[0]!.ts).toISOString()} | ${new Date(ticks[ticks.length - 1]!.ts).toISOString()} | ${ticks.length} | not applicable (trade ticks) | ${nowIso} (derived) |`);
   lines.push("");
+  lines.push("data/raw/ is not committed (it is re-created by `node src/fetch.ts`); data/mon-usd-1m.csv, data/ticks-2026-11-23_25.csv and data/meta.json are committed and are the only data files the backtest and the scenarios read.", "");
   lines.push("Candle columns: `time` is unix seconds at the start of the candle; prices are the exchange's own decimal strings. Bybit returns a zero-volume candle (open = high = low = close = previous close) for a minute without trades; those rows are the exchange's own and are kept.", "");
   lines.push("## Coverage", "");
   lines.push(`- 1-minute history: ${iso(rows[0]!.time)} to ${iso(rows[rows.length - 1]!.time)} (last complete minute before the UTC hour of the fetch), ${rows.length} candles.`);
   lines.push(`- 1-minute gaps: ${describeGaps(gaps1m)}.`);
-  lines.push(`- Sub-minute data: real trade ticks for 2026-11-23, 2026-11-24 and 2026-11-25 UTC (${tradeInfo.join("; ")}). Binance spot 1-second klines exist only from its MON listing on 2026-12-02 and were not used.`);
+  lines.push(`- Sub-minute data: real trade ticks for 2026-11-23, 2026-11-24 and 2026-11-25 UTC (${tradeInfo.join("; ")}); the committed file data/ticks-2026-11-23_25.csv holds them as timestamp_ms,price. Binance spot 1-second klines exist only from its MON listing on 2026-12-02 and were not used.`);
   lines.push("");
   lines.push("## Sanity checks", "");
   lines.push("| Check | Expected (from news, approximate) | Observed |");
@@ -362,7 +337,7 @@ async function main(): Promise<void> {
   lines.push(`- Cross-exchange: ${cross}.`);
   lines.push("");
   lines.push("## Endpoints tried", "");
-  lines.push("Bybit v5 kline, OKX history-candles, Binance klines, Gate.io candlesticks, MEXC klines, Coinbase Exchange candles and KuCoin candles all answered for MON. Binance has MONUSDT only from 2026-12-02 (first daily candle). Coinbase MON-USD daily history starts 2025-12-21 (checked with 86400-second candles). Gate.io 1m and 10s history is limited to the latest 10000 points (error `Candlestick too long ago. Maximum 10000 points ago are allowed`), so it is used only for the cross-check. Bybit gives 1m history from launch and tick trades for the unlock days, so it is the primary source.", "");
+  lines.push("Bybit v5 kline, OKX history-candles, Binance klines, Gate.io candlesticks, MEXC klines, Coinbase Exchange candles and KuCoin candles all answered for MON. Binance has MONUSDT only from 2026-12-02 (opening daily candle). Coinbase MON-USD daily history starts 2025-12-21 (checked with 86400-second candles). Gate.io 1m and 10s history is limited to the latest 10000 points (error `Candlestick too long ago. Maximum 10000 points ago are allowed`), so it is used only for the cross-check. Bybit gives 1m history from launch and tick trades for the unlock days, so it is the primary source.", "");
   writeFileSync(join(DATA_DIR, "SOURCES.md"), lines.join("\n"));
   console.log("done");
 }
