@@ -1,0 +1,71 @@
+# Vestroia: working notes for coding agents
+
+Vestroia is a non-custodial principal-protection vault on Monad. A depositor picks a floor (a
+share of their deposit) and a multiplier; the vault keeps `multiplier x (value - floor)` in the risk
+asset and the rest in the safe asset, and anyone may call `rebalance` when a position has drifted
+from that target (CPPI). `docs/architecture.md` is the specification; read it before changing a
+contract.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `contracts/` | Foundry project. `src/VestroiaVault.sol` (the vault), `src/libraries/CppiMath.sol` (the rule), `src/market/ConstantProductPool.sol` (pool with a per-block TWAP), `src/tokens/TestToken.sol`, `src/deploy/Bootstrap.sol` (one-transaction deployment), `script/Deploy.s.sol`, `deployments/<chainId>.json` |
+| `packages/core/` | Shared TypeScript: ABIs generated from `contracts/out`, chain and deployment loading, env reader, logger, the transaction sender, and TypeScript mirrors of the CPPI and pool math |
+| `services/keeper/` | Calls `rebalanceMany` for positions that are due and executable |
+| `services/replayer/` | Moves the pool price along a recorded scenario (testnet has no MON market of its own) |
+| `services/ops/` | `doctor` (environment check, Turkish output), `open`, `close`, `watch` (measures positions against their floors) |
+| `analysis/` | Real MON/USDT data, the backtest, and the scenario files the replayer plays |
+| `scripts/` | `demo-local.sh`, `demo-testnet.sh`, `verify-testnet.sh`, `local-env.sh` |
+| `docs/` | `architecture.md` (specification), `STATUS.md` (what works, what was measured), `BACKTEST.md` |
+
+## Commands
+
+```bash
+pnpm install                 # once
+pnpm check                   # forge fmt --check, forge lint, typecheck, every test
+pnpm test:contracts          # forge test (unit, fuzz, invariant, integration, limits, gas, attack)
+pnpm abi:sync                # after any contract interface change: forge build first
+pnpm demo:local              # whole system on anvil: deploy, open, replay, report (KEEPER=off to compare)
+pnpm doctor                  # checks RPC, deployment, roles, key balances for the chain in .env
+pnpm demo:testnet            # the same run against the Monad testnet deployment (costs test MON)
+pnpm backtest                # regenerates analysis/results from the committed data
+```
+
+Node 24 runs the TypeScript sources directly (type stripping): there is no build step, and
+imports carry the `.ts` extension. Only erasable TypeScript syntax is allowed (no enums, no
+parameter properties).
+
+## Rules that are easy to break
+
+- **No mock data anywhere a person will see it.** Every number in the UI and the docs comes from
+  the chain or from `analysis/results`. Test doubles live only under `contracts/test/utils`.
+- **Claims.** The floor is a target that holds while the price falls less than the documented
+  bound between two rebalances. Never write that it is guaranteed, that the product is free of
+  risk, or that it is the first of its kind; the Turkish UI and README follow the same rule.
+- **Secrets.** `.env` is git-ignored and holds single-use testnet keys. Print addresses, never
+  keys. `scripts/local-env.sh` holds anvil's public development keys and nothing else.
+- **Monad charges the gas limit, not the gas used.** Limits are the RPC's estimate plus 10%
+  (`*_GAS_BUFFER_BPS`). A receipt's `gasUsed` equals the limit, so measure gas with
+  `eth_estimateGas`, not from receipts.
+- **Public RPC endpoints allow 20 requests per second.** Each service gets its own endpoint in
+  `demo-testnet.sh`; the ops tools aggregate reads through Multicall3; transactions are sent with
+  `eth_sendRawTransactionSync`, so there is no receipt polling.
+- **viem caches the block number for four seconds by default.** `createReadClient` turns the
+  cache off; do not create clients any other way.
+- **The vault configuration is immutable and the vault has no owner.** A parameter change means a
+  new deployment and a new `deployments/<chainId>.json`.
+- **A test's expectation is never loosened to make it pass.** If a measured value disagrees with
+  a derived bound, the bound or the contract is wrong: find out which.
+- **Language.** Code, comments, commit messages and `docs/` are English. The README, the UI and
+  the `doctor` output are Turkish.
+- **Commits.** One logical change per commit, conventional prefixes (`feat`, `fix`, `test`,
+  `docs`, `chore`) with a scope. Run `pnpm check` first.
+
+## Deployments
+
+`contracts/deployments/10143.json` is the Monad testnet instance (verified on MonadVision and
+Monadscan). `31337.json` is written by local runs and is git-ignored. To deploy again: set the
+keys in `.env`, then from `contracts/` run
+`forge script script/Deploy.s.sol --rpc-url <url> --broadcast --gas-estimate-multiplier 110`,
+then `scripts/verify-testnet.sh` and `pnpm abi:sync` if an interface changed.
